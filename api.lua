@@ -242,7 +242,7 @@ QlessAPI['resource.exists'] = function(now, rid)
 end
 
 QlessAPI['resource.unset'] = function(now, rid)
-  return Qless.resource(rid):unset()
+  return Qless.resource(rid):unset(now)
 end
 
 QlessAPI['resource.locks'] = function(now, rid)

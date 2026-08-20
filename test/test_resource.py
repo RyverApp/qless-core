@@ -55,6 +55,28 @@ class TestResources(TestQless):
         self.lua('resource.unset', 0, 'test')
         self.assertIsNone(self.lua('resource.data', 0, 'test'))
 
+    def test_unset_fails_running_jobs(self):
+        """Unsetting a resource fails jobs currently holding or waiting on a lock"""
+        self.lua('resource.set', 0, 'r-1', 1)
+        self.lua('put', 0, None, 'queue', 'jid-1', 'klass', {}, 0, 'resources', ['r-1'])
+        self.lua('pop', 0, 'queue', 'worker', 10)
+        self.lua('put', 0, None, 'queue', 'jid-2', 'klass', {}, 0, 'resources', ['r-1'])
+
+        self.assertEqual(self.lua('resource.locks', 0, 'r-1'), ['jid-1'])
+        self.assertEqual(self.lua('resource.pending', 0, 'r-1'), ['jid-2'])
+
+        self.lua('resource.unset', 0, 'r-1')
+
+        running = self.lua('get', 0, 'jid-1')
+        self.assertEqual(running['state'], 'failed')
+        self.assertEqual(running['failure']['group'], 'system:fatal')
+        self.assertEqual(running['failure']['message'], 'Resource r-1 no longer exists')
+
+        pending = self.lua('get', 0, 'jid-2')
+        self.assertEqual(pending['state'], 'failed')
+        self.assertEqual(pending['failure']['group'], 'system:fatal')
+        self.assertEqual(pending['failure']['message'], 'Resource r-1 no longer exists')
+
     def test_lock_count(self):
         self.lua('resource.set', 0, 'test', 5)
         locks = self.lua('resource.lock_count', 0, 'test')

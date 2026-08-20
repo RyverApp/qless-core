@@ -81,8 +81,22 @@ function QlessResource:set(now, max)
   return self.rid
 end
 
-function QlessResource:unset()
-  return redis.call('del', QlessResource.ns .. self.rid);
+function QlessResource:unset(now)
+  local pending = redis.call('zrevrange', self:prefix('pending'), 0, -1)
+  local locks = redis.call('smembers', self:prefix('locks'))
+
+  local deleted = redis.call('del', QlessResource.ns .. self.rid, self:prefix('locks'), self:prefix('pending'))
+
+  for _, jid in ipairs(pending) do
+    Qless.job(jid):set_failed(now, 'system:fatal', 'Resource ' .. self.rid .. ' no longer exists', 'none', true, true)
+  end
+
+  for _, jid in ipairs(locks) do
+    local worker = unpack(redis.call('hmget', QlessJob.ns .. jid, 'worker'))
+    Qless.job(jid):set_failed(now, 'system:fatal', 'Resource ' .. self.rid .. ' no longer exists', worker, true, true)
+  end
+
+  return deleted
 end
 
 function QlessResource:prefix(group)
