@@ -26,6 +26,7 @@ check:
 	ruff format --check .
 	luacheck .
 	ruff check .
+	typos
 
 .venv/bin/activate: requirements.txt
 	python3 -m venv .venv

@@ -362,7 +362,7 @@ class TestGracePeriod(TestQless):
 
     def setUp(self):
         TestQless.setUp(self)
-        # Ensure whe know what the grace period is
+        # Ensure we know what the grace period is
         self.lua('config.set', 0, 'grace-period', self.grace)
 
     def test_basic(self):

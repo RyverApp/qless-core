@@ -486,7 +486,7 @@ class TestPut(TestQless):
             self.lua('put', 0, 'worker', 'queue', key, 'klass', {}, 0, key, update)
             self.assertEqual(self.lua('get', 0, key)[key], update)
 
-        # Updating dependecies has to be special-cased a little bit. Without
+        # Updating dependencies has to be special-cased a little bit. Without
         # overriding dependencies, they should be carried through the move
         self.lua('put', 0, 'worker', 'queue', 'a', 'klass', {}, 0)
         self.lua('put', 0, 'worker', 'queue', 'b', 'klass', {}, 0)
@@ -819,7 +819,7 @@ class TestPop(TestQless):
         self.assertEqual(self.lua('pop', 1, 'other', 'worker', 10)[0]['jid'], 'jid')
 
     def test_max_concurrency(self):
-        """We can control the maxinum number of jobs available in a queue"""
+        """We can control the maximum number of jobs available in a queue"""
         self.lua('config.set', 0, 'queue-max-concurrency', 5)
         for jid in range(10):
             self.lua('put', jid, 'worker', 'queue', jid, 'klass', {}, 0)
@@ -1094,7 +1094,7 @@ class TestMultipleResources(TestQless):
         self.lua('put', 2, None, 'queue', 'jid-3', 'klass', {}, 0, 'resources', ['r-1', 'r-2'])
         self.lua('put', 3, None, 'queue', 'jid-4', 'klass', {}, 0, 'resources', ['r-1'])
 
-        # jobs 3 and 4 are witing on r-1
+        # jobs 3 and 4 are waiting on r-1
         res = self.lua('resource.data', 0, 'r-1')
         self.assertEqual(res['locks'], ['jid-1'])
         self.assertEqual(res['pending'], ['jid-3', 'jid-4'])

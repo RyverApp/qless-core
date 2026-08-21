@@ -5,7 +5,7 @@ local Qless = {
   ns = 'ql:',
 }
 
--- Queue forward delcaration
+-- Queue forward declaration
 -- luacheck: ignore 241
 local QlessQueue = {
   ns = Qless.ns .. 'q:',

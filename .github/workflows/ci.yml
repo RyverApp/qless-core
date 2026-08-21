@@ -32,6 +32,8 @@ jobs:
         with:
           args: check .
 
+      - uses: crate-ci/typos@8a48f81b6c64dcfea44b3633223084c4be58ac5f # v1.49.0
+
   test:
     runs-on: ubuntu-latest
     strategy:

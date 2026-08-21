@@ -667,7 +667,7 @@ end
 --      - the job's been canceled
 --      - the job's not running
 function QlessJob:heartbeat(now, worker, data)
-  assert(worker, 'Heatbeat(): Arg "worker" missing')
+  assert(worker, 'Heartbeat(): Arg "worker" missing')
 
   -- We should find the heartbeat interval for this queue
   -- heartbeat. First, though, we need to find the queue

@@ -1,0 +1,6 @@
+[files]
+extend-exclude = ["qless.lua", "qless-lib.lua"]
+
+[default.extend-words]
+Requeueing = "Requeueing"
+requeueing = "requeueing"

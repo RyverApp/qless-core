@@ -405,7 +405,7 @@ should support two modes of popping: ordered and round-robin. Consider queues
 	B: 2
 	C: 3
 
-In an ordered verion, the order in which the queues are specified has
+In an ordered version, the order in which the queues are specified has
 significance in the order in which jobs are popped. For example, if our queued
 were ordered `C, B, A` in the worker, we'd pop jobs off:
 
