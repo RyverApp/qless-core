@@ -13,7 +13,7 @@ _REDIS_URL = os.environ.get('REDIS_URL')
 if _REDIS_URL:
     _CLIENT = redis.Redis.from_url(_REDIS_URL, decode_responses=True)
 else:
-    _CONTAINER = RedisContainer('redis:7-alpine')
+    _CONTAINER = RedisContainer(os.environ.get('REDIS_IMAGE', 'redis:7-alpine'))
     _CONTAINER.start()
     atexit.register(_CONTAINER.stop)
     _CLIENT = _CONTAINER.get_client(decode_responses=True)

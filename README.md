@@ -1,6 +1,6 @@
 Qless Core
 ==========
-[![Build Status](https://travis-ci.org/seomoz/qless-core.png)](https://travis-ci.org/seomoz/qless-core)
+[![CI](https://github.com/RyverApp/qless-core/actions/workflows/ci.yml/badge.svg)](https://github.com/RyverApp/qless-core/actions/workflows/ci.yml)
 
 This is the set of all the lua scripts that comprise the qless library. We've
 begun migrating away from the system of having one lua script per command to
