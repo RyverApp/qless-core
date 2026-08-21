@@ -48,7 +48,7 @@ Historically, tests have appeared only in the language-specific bindings of
 qless, but that has become a tedious process. Not to mention the fact that
 it's a steep barrier to entry for writing new clients. In light of that, we
 now include tests directly in `qless-core`, written in python. To run these,
-you will need python 3.
+you will need python 3 and docker.
 
 To run the tests, there is a directive included in the makefile:
 
@@ -56,7 +56,7 @@ To run the tests, there is a directive included in the makefile:
 make test
 ```
 
-If you have Redis running somewhere other than `localhost:6379`, you can supply
+If you'd prefer to use another Redis server, you can supply
 the `REDIS_URL` environment variable:
 
 ```bash

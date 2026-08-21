@@ -1,17 +1,29 @@
 '''Base class for all of our tests'''
 
+import atexit
 import os
 import redis
 import qless
 import unittest
+
+from testcontainers.community.redis import RedisContainer
+
+
+_REDIS_URL = os.environ.get('REDIS_URL')
+if _REDIS_URL:
+    _CLIENT = redis.Redis.from_url(_REDIS_URL, decode_responses=True)
+else:
+    _CONTAINER = RedisContainer('redis:7-alpine')
+    _CONTAINER.start()
+    atexit.register(_CONTAINER.stop)
+    _CLIENT = _CONTAINER.get_client(decode_responses=True)
 
 
 class TestQless(unittest.TestCase):
     '''Base class for all of our tests'''
     @classmethod
     def setUpClass(cls):
-        url = os.environ.get('REDIS_URL', 'redis://localhost:6379/')
-        cls.lua = qless.QlessRecorder(redis.Redis.from_url(url, decode_responses=True))
+        cls.lua = qless.QlessRecorder(_CLIENT)
 
     def tearDown(self):
         self.lua.flush()
