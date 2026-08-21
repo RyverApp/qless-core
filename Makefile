@@ -19,10 +19,13 @@ clean:
 
 format:
 	stylua .
+	ruff format .
 
 check:
 	stylua --check .
+	ruff format --check .
 	luacheck .
+	ruff check .
 
 .venv/bin/activate: requirements.txt
 	python3 -m venv .venv

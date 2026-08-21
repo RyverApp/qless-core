@@ -14,6 +14,11 @@ jobs:
           version: 2.5.2
           args: --check .
 
+      - name: ruff format --check
+        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+        with:
+          args: format --check .
+
       - name: Install luacheck
         run: |
           sudo apt-get update
@@ -21,6 +26,11 @@ jobs:
           sudo luarocks install luacheck 1.2.0
 
       - run: luacheck .
+
+      - name: ruff check
+        uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
+        with:
+          args: check .
 
   test:
     runs-on: ubuntu-latest

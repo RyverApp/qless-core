@@ -1,15 +1,17 @@
-'''Some helper functions for running tests. This should not be confused with
-the python qless bindings.'''
+"""Some helper functions for running tests. This should not be confused with
+the python qless bindings."""
 
 try:
     import simplejson as json
 except ImportError:
     import json
+
     json.JSONDecodeError = ValueError
 
 
-class QlessRecorder(object):
-    '''A context-manager to capture anything that goes back and forth'''
+class QlessRecorder:
+    """A context-manager to capture anything that goes back and forth"""
+
     __name__ = 'QlessRecorder'
 
     def __init__(self, client):
@@ -21,14 +23,14 @@ class QlessRecorder(object):
         self.log = []
 
     def raw(self, *args, **kwargs):
-        '''Submit raw data to the lua script, untransformed'''
+        """Submit raw data to the lua script, untransformed"""
         return self._lua(*args, **kwargs)
 
     def __call__(self, *args):
-        '''Invoke the lua script with no keys, and some simple transforms'''
+        """Invoke the lua script with no keys, and some simple transforms"""
         transformed = []
         for arg in args:
-            if isinstance(arg, dict) or isinstance(arg, list):
+            if isinstance(arg, (dict, list)):
                 transformed.append(json.dumps(arg))
             elif arg is None:
                 transformed.append('')
@@ -43,7 +45,7 @@ class QlessRecorder(object):
             return result
 
     def flush(self):
-        '''Flush the database'''
+        """Flush the database"""
         self._client.flushdb()
 
     def __enter__(self):

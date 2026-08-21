@@ -1,20 +1,17 @@
-'''Test the stats we keep about queues'''
+"""Test the stats we keep about queues"""
 
 from common import TestQless
 
 
 class TestStats(TestQless):
-    '''Tests the stats we keep about queues'''
+    """Tests the stats we keep about queues"""
+
     def test_malformed(self):
-        '''Enumerate all the ways to send malformed requests'''
-        self.assertMalformed(self.lua, [
-            ('stats', 0),
-            ('stats', 0, 'queue'),
-            ('stats', 0, 'queue', 'foo')
-        ])
+        """Enumerate all the ways to send malformed requests"""
+        self.assertMalformed(self.lua, [('stats', 0), ('stats', 0, 'queue'), ('stats', 0, 'queue', 'foo')])
 
     def test_wait(self):
-        '''It correctly tracks wait times'''
+        """It correctly tracks wait times"""
         stats = self.lua('stats', 0, 'queue', 0)
         self.assertEqual(stats['wait']['count'], 0)
         self.assertEqual(stats['run']['count'], 0)
@@ -35,7 +32,7 @@ class TestStats(TestQless):
         self.assertEqual(sum(stats['wait']['histogram']), 20)
 
     def test_completion(self):
-        '''It correctly tracks job run times'''
+        """It correctly tracks job run times"""
         # Put in a bunch of jobs and pop them all at the same time, and then
         # we'll complete them at different times and check the computed stats
         jids = list(map(str, range(20)))
@@ -53,7 +50,7 @@ class TestStats(TestQless):
         self.assertEqual(sum(stats['run']['histogram']), 20)
 
     def test_failed(self):
-        '''It correctly tracks failed jobs and failures'''
+        """It correctly tracks failed jobs and failures"""
         # The distinction here between 'failed' and 'failure' is that 'failed'
         # is the number of jobs that are currently failed, as opposed to the
         # number of times a job has failed in that queue
@@ -72,7 +69,7 @@ class TestStats(TestQless):
         self.assertEqual(stats['failures'], 1)
 
     def test_failed_cancel(self):
-        '''If we fail a job, and then cancel it, stats reflects 0 failed job'''
+        """If we fail a job, and then cancel it, stats reflects 0 failed job"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 0, 'queue', 'worker', 1)
         self.lua('fail', 0, 'jid', 'worker', 'group', 'message', {})
@@ -82,7 +79,7 @@ class TestStats(TestQless):
         self.assertEqual(stats['failures'], 1)
 
     def test_retries(self):
-        '''It correctly tracks retries in a queue'''
+        """It correctly tracks retries in a queue"""
         self.lua('config.set', 0, 'heartbeat', '-10')
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 0, 'queue', 'worker', 1)
@@ -91,7 +88,7 @@ class TestStats(TestQless):
         self.assertEqual(self.lua('stats', 0, 'queue', 0)['retries'], 1)
 
     def test_original_day(self):
-        '''It updates stats for the original day of stats'''
+        """It updates stats for the original day of stats"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 0, 'queue', 'worker', 1)
         self.lua('fail', 0, 'jid', 'worker', 'group', 'message', {})
@@ -101,7 +98,7 @@ class TestStats(TestQless):
         self.assertEqual(self.lua('stats', 0, 'queue', 129600)['failed'], 0)
 
     def test_failed_retries(self):
-        '''It updates stats for jobs failed from retries'''
+        """It updates stats for jobs failed from retries"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0, 'retries', 0)
         self.lua('pop', 1, 'queue', 'worker', 10)
         self.lua('retry', 3, 'jid', 'queue', 'worker')
@@ -109,8 +106,8 @@ class TestStats(TestQless):
         self.assertEqual(self.lua('stats', 0, 'queue', 0)['failures'], 1)
 
     def test_failed_pop_retries(self):
-        '''Increment the count failed jobs when job fail from retries'''
-        '''Can cancel job that has been failed from retries through pop'''
+        """Increment the count failed jobs when job fail from retries"""
+        """Can cancel job that has been failed from retries through pop"""
         self.lua('config.set', 0, 'heartbeat', -10)
         self.lua('config.set', 0, 'grace-period', 0)
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0, 'retries', 0)
@@ -120,20 +117,20 @@ class TestStats(TestQless):
         self.assertEqual(self.lua('stats', 0, 'queue', 0)['failures'], 1)
 
     def test_resource_pending(self):
-        '''Resource pending stats'''
-        '''Can get stats for pending resources'''
+        """Resource pending stats"""
+        """Can get stats for pending resources"""
         self.lua('resource.set', 0, 'r-1', 1)
         self.lua('put', 0, None, 'queue', 'jid-1', 'klass', {}, 0, 'resources', ['r-1'])
         self.lua('put', 1, None, 'queue', 'jid-2', 'klass', {}, 0, 'resources', ['r-1'])
-        self.assertEqual(self.lua('resource.stats_pending',0)[0]['name'],'ql:rs:r-1-pending')
-        self.assertEqual(self.lua('resource.stats_pending',0)[0]['count'], 1)
+        self.assertEqual(self.lua('resource.stats_pending', 0)[0]['name'], 'ql:rs:r-1-pending')
+        self.assertEqual(self.lua('resource.stats_pending', 0)[0]['count'], 1)
         self.lua('resource.set', 0, 'r-2', 1)
         self.lua('put', 0, None, 'queue', 'jid-3', 'klass', {}, 0, 'resources', ['r-2'])
         self.lua('put', 1, None, 'queue', 'jid-4', 'klass', {}, 0, 'resources', ['r-2'])
-        self.assertEqual(self.lua('resource.stats_pending',0)[0]['name'],'ql:rs:r-1-pending')
-        self.assertEqual(self.lua('resource.stats_pending',0)[0]['count'], 1)
-        self.assertEqual(self.lua('resource.stats_pending',0)[1]['name'],'ql:rs:r-2-pending')
-        self.assertEqual(self.lua('resource.stats_pending',0)[1]['count'], 1)
+        self.assertEqual(self.lua('resource.stats_pending', 0)[0]['name'], 'ql:rs:r-1-pending')
+        self.assertEqual(self.lua('resource.stats_pending', 0)[0]['count'], 1)
+        self.assertEqual(self.lua('resource.stats_pending', 0)[1]['name'], 'ql:rs:r-2-pending')
+        self.assertEqual(self.lua('resource.stats_pending', 0)[1]['count'], 1)
         self.lua('resource.set', 0, 'r-1', 2)
-        self.assertEqual(self.lua('resource.stats_pending',0)[0]['name'],'ql:rs:r-2-pending')
-        self.assertEqual(self.lua('resource.stats_pending',0)[0]['count'], 1)
+        self.assertEqual(self.lua('resource.stats_pending', 0)[0]['name'], 'ql:rs:r-2-pending')
+        self.assertEqual(self.lua('resource.stats_pending', 0)[0]['count'], 1)
