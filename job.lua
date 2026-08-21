@@ -18,6 +18,11 @@ function QlessJob:data(...)
     return nil
   end
 
+  local dependents = redis.call('smembers', QlessJob.ns .. self.jid .. '-dependents')
+  local dependencies = redis.call('smembers', QlessJob.ns .. self.jid .. '-dependencies')
+  table.sort(dependents)
+  table.sort(dependencies)
+
   local data = {
     jid              = job[1],
     klass            = job[2],
@@ -37,10 +42,8 @@ function QlessJob:data(...)
     resources        = cjson.decode(job[14] or '[]'),
     result_data      = cjson.decode(job[15] or '{}'),
     interval         = tonumber(job[16]) or 0,
-    dependents       = redis.call(
-      'smembers', QlessJob.ns .. self.jid .. '-dependents'),
-    dependencies     = redis.call(
-      'smembers', QlessJob.ns .. self.jid .. '-dependencies'),
+    dependents       = dependents,
+    dependencies     = dependencies,
     spawned_from_jid = job[13]
   }
 

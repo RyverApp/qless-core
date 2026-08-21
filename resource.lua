@@ -179,7 +179,9 @@ end
 --- Return the list of job IDs with locks for this resource
 --
 function QlessResource:locks()
-  return redis.call('smembers', self:prefix('locks'))
+  local locks = redis.call('smembers', self:prefix('locks'))
+  table.sort(locks)
+  return locks
 end
 
 --- Return the number of active locks for this resource
