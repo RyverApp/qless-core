@@ -49,7 +49,7 @@ function QlessJob:data(...)
     priority = tonumber(job[6]),
     expires = tonumber(job[7]) or 0,
     retries = tonumber(job[8]),
-    remaining = math.floor(tonumber(job[9])),
+    remaining = math.floor(tonumber(job[9]) or 0),
     data = job[10],
     tags = cjson.decode(job[11]),
     history = self:history(),
@@ -62,11 +62,13 @@ function QlessJob:data(...)
     spawned_from_jid = job[13],
   }
 
-  if #arg > 0 then
+  local arg_count = select('#', ...)
+  if arg_count > 0 then
     -- This section could probably be optimized, but I wanted the interface
     -- in place first
     local response = {}
-    for index, key in ipairs(arg) do
+    for i = 1, arg_count do
+      local key = select(i, ...)
       table.insert(response, data[key])
     end
     return response
@@ -95,9 +97,14 @@ function QlessJob:complete(now, worker, queue, data, ...)
   end
 
   -- Read in all the optional parameters
+  local arg_count = select('#', ...)
+  if arg_count % 2 == 1 then
+    error('Odd number of additional args')
+  end
   local options = {}
-  for i = 1, #arg, 2 do
-    options[arg[i]] = arg[i + 1]
+  for i = 1, arg_count, 2 do
+    local key, val = select(i, ...)
+    options[key] = val
   end
 
   -- Sanity check on optional args
@@ -119,10 +126,6 @@ function QlessJob:complete(now, worker, queue, data, ...)
   if options['depends'] and nextq == nil then
     error('Complete(): "depends" cannot be used without a "next".')
   end
-
-  -- The bin is midnight of the provided day
-  -- 24 * 60 * 60 = 86400
-  local bin = now - (now % 86400)
 
   -- First things first, we should see if the worker still owns this job
   local lastworker, state, priority, retries, current_queue, interval = unpack(
@@ -227,10 +230,10 @@ function QlessJob:complete(now, worker, queue, data, ...)
     else
       -- These are the jids we legitimately have to wait on
       local count = 0
-      for i, j in ipairs(depends) do
+      for _, j in ipairs(depends) do
         -- Make sure it's something other than 'nil' or complete.
-        local state = redis.call('hget', QlessJob.ns .. j, 'state')
-        if state and state ~= 'complete' then
+        local dep_state = redis.call('hget', QlessJob.ns .. j, 'state')
+        if dep_state and dep_state ~= 'complete' then
           count = count + 1
           redis.call('sadd', QlessJob.ns .. j .. '-dependents', self.jid)
           redis.call('sadd', QlessJob.ns .. self.jid .. '-dependencies', j)
@@ -276,21 +279,21 @@ function QlessJob:complete(now, worker, queue, data, ...)
 
     -- Do the completion dance
     local count = Qless.config.get('jobs-history-count')
-    local time = Qless.config.get('jobs-history')
+    local history_time = Qless.config.get('jobs-history')
 
     -- These are the default values
     count = tonumber(count or 50000)
-    time = tonumber(time or 7 * 24 * 60 * 60)
+    history_time = tonumber(history_time or 7 * 24 * 60 * 60)
 
     -- Schedule this job for destructination eventually
     redis.call('zadd', 'ql:completed', now, self.jid)
 
     -- Now look at the expired job data. First, based on the current time
-    local jids = redis.call('zrangebyscore', 'ql:completed', 0, now - time)
+    local jids = redis.call('zrangebyscore', 'ql:completed', 0, now - history_time)
     -- Any jobs that need to be expired... delete
-    for index, jid in ipairs(jids) do
+    for _, jid in ipairs(jids) do
       local tags = cjson.decode(redis.call('hget', QlessJob.ns .. jid, 'tags') or '{}')
-      for i, tag in ipairs(tags) do
+      for _, tag in ipairs(tags) do
         redis.call('zrem', 'ql:t:' .. tag, jid)
         redis.call('zincrby', 'ql:tags', -1, tag)
       end
@@ -298,13 +301,13 @@ function QlessJob:complete(now, worker, queue, data, ...)
       redis.call('del', QlessJob.ns .. jid .. '-history')
     end
     -- And now remove those from the queued-for-cleanup queue
-    redis.call('zremrangebyscore', 'ql:completed', 0, now - time)
+    redis.call('zremrangebyscore', 'ql:completed', 0, now - history_time)
 
     -- Now take the all by the most recent 'count' ids
     jids = redis.call('zrange', 'ql:completed', 0, (-1 - count))
-    for index, jid in ipairs(jids) do
+    for _, jid in ipairs(jids) do
       local tags = cjson.decode(redis.call('hget', QlessJob.ns .. jid, 'tags') or '{}')
-      for i, tag in ipairs(tags) do
+      for _, tag in ipairs(tags) do
         redis.call('zrem', 'ql:t:' .. tag, jid)
         redis.call('zincrby', 'ql:tags', -1, tag)
       end
@@ -315,20 +318,20 @@ function QlessJob:complete(now, worker, queue, data, ...)
 
     -- Alright, if this has any dependents, then we should go ahead
     -- and unstick those guys.
-    for i, j in ipairs(redis.call('smembers', QlessJob.ns .. self.jid .. '-dependents')) do
+    for _, j in ipairs(redis.call('smembers', QlessJob.ns .. self.jid .. '-dependents')) do
       redis.call('srem', QlessJob.ns .. j .. '-dependencies', self.jid)
       if redis.call('scard', QlessJob.ns .. j .. '-dependencies') == 0 then
         local q, p, scheduled = unpack(redis.call('hmget', QlessJob.ns .. j, 'queue', 'priority', 'scheduled'))
         if q then
-          local queue = Qless.queue(q)
-          queue.depends.remove(j)
+          local dep_queue_obj = Qless.queue(q)
+          dep_queue_obj.depends.remove(j)
           if scheduled then
-            queue.scheduled.add(scheduled, j)
+            dep_queue_obj.scheduled.add(scheduled, j)
             redis.call('hset', QlessJob.ns .. j, 'state', 'scheduled')
             redis.call('hdel', QlessJob.ns .. j, 'scheduled')
           else
             if Qless.job(j):acquire_resources(now) then
-              queue.work.add(now, p, j)
+              dep_queue_obj.work.add(now, p, j)
             end
             redis.call('hset', QlessJob.ns .. j, 'state', 'waiting')
           end
@@ -370,9 +373,9 @@ end
 --    5) the current time
 --    6) [data]
 function QlessJob:fail(now, worker, group, message, data)
-  local worker = assert(worker, 'Fail(): Arg "worker" missing')
-  local group = assert(group, 'Fail(): Arg "group" missing')
-  local message = assert(message, 'Fail(): Arg "message" missing')
+  assert(worker, 'Fail(): Arg "worker" missing')
+  assert(group, 'Fail(): Arg "group" missing')
+  assert(message, 'Fail(): Arg "message" missing')
 
   -- The bin is midnight of the provided day
   -- 24 * 60 * 60 = 86400
@@ -484,8 +487,8 @@ function QlessJob:retry(now, queue, worker, delay, group, message)
   delay = assert(tonumber(delay or 0), 'Retry(): Arg "delay" not a number: ' .. tostring(delay))
 
   -- Let's see what the old priority, and tags were
-  local oldqueue, state, retries, oldworker, priority, failure =
-    unpack(redis.call('hmget', QlessJob.ns .. self.jid, 'queue', 'state', 'retries', 'worker', 'priority', 'failure'))
+  local oldqueue, state, oldworker, priority =
+    unpack(redis.call('hmget', QlessJob.ns .. self.jid, 'queue', 'state', 'worker', 'priority'))
 
   -- If this isn't the worker that owns
   if oldworker == false then
@@ -499,7 +502,7 @@ function QlessJob:retry(now, queue, worker, delay, group, message)
   -- For each of these, decrement their retries. If any of them
   -- have exhausted their retries, then we should mark them as
   -- failed.
-  local remaining = tonumber(redis.call('hincrby', QlessJob.ns .. self.jid, 'remaining', -1))
+  local remaining = tonumber(redis.call('hincrby', QlessJob.ns .. self.jid, 'remaining', -1)) or 0
   redis.call('hdel', QlessJob.ns .. self.jid, 'grace')
 
   -- Remove it from the locks key of the old queue
@@ -512,7 +515,7 @@ function QlessJob:retry(now, queue, worker, delay, group, message)
   if remaining < 0 then
     -- Now remove the instance from the schedule, and work queues for the
     -- queue it's in
-    local group = group or 'failed-retries-' .. queue
+    group = group or ('failed-retries-' .. queue)
     self:history(now, 'failed', { ['group'] = group })
 
     redis.call('hmset', QlessJob.ns .. self.jid, 'state', 'failed', 'worker', '', 'expires', '')
@@ -538,7 +541,7 @@ function QlessJob:retry(now, queue, worker, delay, group, message)
           ['group'] = group,
           ['message'] = 'Job exhausted retries in queue "' .. oldqueue .. '"',
           ['when'] = now,
-          ['worker'] = unpack(self:data('worker')),
+          ['worker'] = unpack(self:data('worker') or {}),
         })
       )
     end
@@ -607,18 +610,19 @@ function QlessJob:depends(now, command, ...)
 
   if command == 'on' then
     -- These are the jids we legitimately have to wait on
-    for i, j in ipairs(arg) do
+    for i = 1, select('#', ...) do
+      local j = select(i, ...)
       -- Make sure it's something other than 'nil' or complete.
-      local state = redis.call('hget', QlessJob.ns .. j, 'state')
-      if state and state ~= 'complete' then
+      local dep_state = redis.call('hget', QlessJob.ns .. j, 'state')
+      if dep_state and dep_state ~= 'complete' then
         redis.call('sadd', QlessJob.ns .. j .. '-dependents', self.jid)
         redis.call('sadd', QlessJob.ns .. self.jid .. '-dependencies', j)
       end
     end
     return true
   elseif command == 'off' then
-    if arg[1] == 'all' then
-      for i, j in ipairs(redis.call('smembers', QlessJob.ns .. self.jid .. '-dependencies')) do
+    if (...) == 'all' then
+      for _, j in ipairs(redis.call('smembers', QlessJob.ns .. self.jid .. '-dependencies')) do
         redis.call('srem', QlessJob.ns .. j .. '-dependents', self.jid)
       end
       redis.call('del', QlessJob.ns .. self.jid .. '-dependencies')
@@ -632,7 +636,8 @@ function QlessJob:depends(now, command, ...)
         redis.call('hset', QlessJob.ns .. self.jid, 'state', 'waiting')
       end
     else
-      for i, j in ipairs(arg) do
+      for i = 1, select('#', ...) do
+        local j = select(i, ...)
         redis.call('srem', QlessJob.ns .. j .. '-dependents', self.jid)
         redis.call('srem', QlessJob.ns .. self.jid .. '-dependencies', j)
         if redis.call('scard', QlessJob.ns .. self.jid .. '-dependencies') == 0 then
@@ -700,8 +705,8 @@ function QlessJob:heartbeat(now, worker, data)
     redis.call('zadd', 'ql:workers', now, worker)
 
     -- And now we should just update the locks
-    local queue = Qless.queue(redis.call('hget', QlessJob.ns .. self.jid, 'queue'))
-    queue.locks.add(expires, self.jid)
+    local queue_obj = Qless.queue(redis.call('hget', QlessJob.ns .. self.jid, 'queue'))
+    queue_obj.locks.add(expires, self.jid)
     return expires
   end
 end
@@ -716,7 +721,7 @@ function QlessJob:priority(priority)
   -- Get the queue the job is currently in, if any
   local queue = redis.call('hget', QlessJob.ns .. self.jid, 'queue')
 
-  if queue == nil or queue == false then
+  if not queue then
     -- If the job doesn't exist, throw an error
     error('Priority(): Job ' .. self.jid .. ' does not exist')
   elseif queue == '' then
@@ -748,7 +753,7 @@ end
 -- Times out the job now rather than when its lock is normally set to expire
 function QlessJob:timeout(now)
   local queue_name, state, worker = unpack(redis.call('hmget', QlessJob.ns .. self.jid, 'queue', 'state', 'worker'))
-  if queue_name == nil or queue_name == false then
+  if not queue_name then
     error('Timeout(): Job ' .. self.jid .. ' does not exist')
   elseif state ~= 'running' then
     error('Timeout(): Job ' .. self.jid .. ' not running')
@@ -781,7 +786,7 @@ function QlessJob:history(now, what, item)
   local history = redis.call('hget', QlessJob.ns .. self.jid, 'history')
   if history then
     history = cjson.decode(history)
-    for i, value in ipairs(history) do
+    for _, value in ipairs(history) do
       redis.call(
         'rpush',
         QlessJob.ns .. self.jid .. '-history',
@@ -823,7 +828,7 @@ function QlessJob:history(now, what, item)
   if what == nil then
     -- Get the history
     local response = {}
-    for i, value in ipairs(redis.call('lrange', QlessJob.ns .. self.jid .. '-history', 0, -1)) do
+    for _, value in ipairs(redis.call('lrange', QlessJob.ns .. self.jid .. '-history', 0, -1)) do
       value = cjson.decode(value)
       local dict = value[3] or {}
       dict['when'] = value[1]
@@ -864,9 +869,9 @@ function QlessJob:acquire_resources(now)
 
   local acquired_all = true
 
-  for _, res in ipairs(resources) do
+  for _, rid in ipairs(resources) do
     local ok, res = pcall(function()
-      return Qless.resource(res):acquire(now, priority, self.jid)
+      return Qless.resource(rid):acquire(now, priority, self.jid)
     end)
     if not ok then
       self:set_failed(now, 'system:fatal', res.msg)
@@ -879,11 +884,11 @@ function QlessJob:acquire_resources(now)
 end
 
 function QlessJob:set_failed(now, group, message, worker, release_work, release_resources)
-  local group = assert(group, 'Fail(): Arg "group" missing')
-  local message = assert(message, 'Fail(): Arg "message" missing')
-  local worker = worker or 'none'
-  local release_work = release_work or true
-  local release_resources = release_resources or false
+  assert(group, 'Fail(): Arg "group" missing')
+  assert(message, 'Fail(): Arg "message" missing')
+  worker = worker or 'none'
+  release_work = release_work or true
+  release_resources = release_resources or false
 
   -- The bin is midnight of the provided day
   -- 24 * 60 * 60 = 86400

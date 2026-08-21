@@ -1,6 +1,6 @@
 -- Deregisters these workers from the list of known workers
 function QlessWorker.deregister(...)
-  redis.call('zrem', 'ql:workers', unpack(arg))
+  redis.call('zrem', 'ql:workers', ...)
 end
 
 -- Provide data about all the workers, or if a specific worker is provided,
@@ -37,9 +37,9 @@ function QlessWorker.counts(now, worker)
   -- last day. Seems like a 'reasonable' default
   local interval = tonumber(Qless.config.get('max-worker-age', 86400))
 
-  local workers = redis.call('zrangebyscore', 'ql:workers', 0, now - interval)
-  for index, worker in ipairs(workers) do
-    redis.call('del', 'ql:w:' .. worker .. ':jobs')
+  local stale_workers = redis.call('zrangebyscore', 'ql:workers', 0, now - interval)
+  for _, stale_worker in ipairs(stale_workers) do
+    redis.call('del', 'ql:w:' .. stale_worker .. ':jobs')
   end
 
   -- And now remove them from the list of known workers
@@ -53,11 +53,11 @@ function QlessWorker.counts(now, worker)
   else
     local response = {}
     local workers = redis.call('zrevrange', 'ql:workers', 0, -1)
-    for index, worker in ipairs(workers) do
+    for _, worker_name in ipairs(workers) do
       table.insert(response, {
-        name = worker,
-        jobs = redis.call('zcount', 'ql:w:' .. worker .. ':jobs', now, now + 8640000),
-        stalled = redis.call('zcount', 'ql:w:' .. worker .. ':jobs', 0, now),
+        name = worker_name,
+        jobs = redis.call('zcount', 'ql:w:' .. worker_name .. ':jobs', now, now + 8640000),
+        stalled = redis.call('zcount', 'ql:w:' .. worker_name .. ':jobs', 0, now),
       })
     end
     return response

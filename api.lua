@@ -24,7 +24,8 @@ end
 -- Return json blob of data or nil for each jid provided
 function QlessAPI.multiget(now, ...)
   local results = {}
-  for i, jid in ipairs(arg) do
+  for i = 1, select('#', ...) do
+    local jid = select(i, ...)
     table.insert(results, Qless.job(jid):data())
   end
   return cjson.encode(results)
@@ -58,7 +59,7 @@ end
 
 QlessAPI.complete = function(now, jid, worker, queue, data, ...)
   data = tonil(data)
-  return Qless.job(jid):complete(now, worker, queue, data, unpack(arg))
+  return Qless.job(jid):complete(now, worker, queue, data, ...)
 end
 
 QlessAPI.failed = function(now, group, start, limit)
@@ -72,7 +73,7 @@ QlessAPI.fail = function(now, jid, worker, group, message, data)
 end
 
 QlessAPI.jobs = function(now, state, ...)
-  return Qless.jobs(now, state, unpack(arg))
+  return Qless.jobs(now, state, ...)
 end
 
 QlessAPI.retry = function(now, jid, queue, worker, delay, group, message)
@@ -80,7 +81,7 @@ QlessAPI.retry = function(now, jid, queue, worker, delay, group, message)
 end
 
 QlessAPI.depends = function(now, jid, command, ...)
-  return Qless.job(jid):depends(now, command, unpack(arg))
+  return Qless.job(jid):depends(now, command, ...)
 end
 
 QlessAPI.heartbeat = function(now, jid, worker, data)
@@ -97,7 +98,7 @@ QlessAPI.track = function(now, command, jid)
 end
 
 QlessAPI.tag = function(now, command, ...)
-  return cjson.encode(Qless.tag(now, command, unpack(arg)))
+  return cjson.encode(Qless.tag(now, command, ...))
 end
 
 QlessAPI.stats = function(now, queue, date)
@@ -124,7 +125,7 @@ end
 QlessAPI.peek = function(now, queue, count)
   local jids = Qless.queue(queue):peek(now, count)
   local response = {}
-  for i, jid in ipairs(jids) do
+  for _, jid in ipairs(jids) do
     table.insert(response, Qless.job(jid):data())
   end
   return cjson.encode(response)
@@ -133,18 +134,18 @@ end
 QlessAPI.pop = function(now, queue, worker, count)
   local jids = Qless.queue(queue):pop(now, worker, count)
   local response = {}
-  for i, jid in ipairs(jids) do
+  for _, jid in ipairs(jids) do
     table.insert(response, Qless.job(jid):data())
   end
   return cjson.encode(response)
 end
 
 QlessAPI.pause = function(now, ...)
-  return QlessQueue.pause(now, unpack(arg))
+  return QlessQueue.pause(now, ...)
 end
 
 QlessAPI.unpause = function(now, ...)
-  return QlessQueue.unpause(unpack(arg))
+  return QlessQueue.unpause(...)
 end
 
 QlessAPI.paused = function(now, queue)
@@ -152,24 +153,25 @@ QlessAPI.paused = function(now, queue)
 end
 
 QlessAPI.cancel = function(now, ...)
-  return Qless.cancel(now, unpack(arg))
+  return Qless.cancel(now, ...)
 end
 
 QlessAPI.timeout = function(now, ...)
-  for _, jid in ipairs(arg) do
+  for i = 1, select('#', ...) do
+    local jid = select(i, ...)
     Qless.job(jid):timeout(now)
   end
 end
 
 QlessAPI.put = function(now, me, queue, jid, klass, data, delay, ...)
   data = tonil(data)
-  return Qless.queue(queue):put(now, me, jid, klass, data, delay, unpack(arg))
+  return Qless.queue(queue):put(now, me, jid, klass, data, delay, ...)
 end
 
 QlessAPI.requeue = function(now, me, queue, jid, ...)
   local job = Qless.job(jid)
   assert(job:exists(), 'Requeue(): Job ' .. jid .. ' does not exist')
-  return QlessAPI.put(now, me, queue, jid, unpack(arg))
+  return QlessAPI.put(now, me, queue, jid, ...)
 end
 
 QlessAPI.unfail = function(now, queue, group, count)
@@ -179,7 +181,7 @@ end
 -- Recurring job stuff
 QlessAPI.recur = function(now, queue, jid, klass, data, spec, ...)
   data = tonil(data)
-  return Qless.queue(queue):recur(now, jid, klass, data, spec, unpack(arg))
+  return Qless.queue(queue):recur(now, jid, klass, data, spec, ...)
 end
 
 QlessAPI.unrecur = function(now, jid)
@@ -195,15 +197,15 @@ QlessAPI['recur.get'] = function(now, jid)
 end
 
 QlessAPI['recur.update'] = function(now, jid, ...)
-  return Qless.recurring(jid):update(now, unpack(arg))
+  return Qless.recurring(jid):update(now, ...)
 end
 
 QlessAPI['recur.tag'] = function(now, jid, ...)
-  return Qless.recurring(jid):tag(unpack(arg))
+  return Qless.recurring(jid):tag(...)
 end
 
 QlessAPI['recur.untag'] = function(now, jid, ...)
-  return Qless.recurring(jid):untag(unpack(arg))
+  return Qless.recurring(jid):untag(...)
 end
 
 QlessAPI.length = function(now, queue)
@@ -211,11 +213,11 @@ QlessAPI.length = function(now, queue)
 end
 
 QlessAPI['worker.deregister'] = function(now, ...)
-  return QlessWorker.deregister(unpack(arg))
+  return QlessWorker.deregister(...)
 end
 
 QlessAPI['queue.forget'] = function(now, ...)
-  QlessQueue.deregister(unpack(arg))
+  QlessQueue.deregister(...)
 end
 
 -- Resource apis
@@ -294,6 +296,6 @@ local command = assert(QlessAPI[command_name], 'Unknown command ' .. command_nam
 
 -- The second argument should be the current time from the requesting client
 local now = tonumber(table.remove(ARGV, 1))
-local now = assert(now, 'Arg "now" missing or not a number: ' .. (now or 'nil'))
+assert(now, 'Arg "now" missing or not a number: ' .. (now or 'nil'))
 
 return command(now, unpack(ARGV))

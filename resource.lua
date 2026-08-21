@@ -8,7 +8,7 @@
 -- This gets all the data associated with the resource with the provided id. If the
 -- job is not found, it returns nil. If found, it returns an object with the
 -- appropriate properties
-function QlessResource:data(...)
+function QlessResource:data()
   local res = redis.call('hmget', QlessResource.ns .. self.rid, 'rid', 'max')
 
   -- Return nil if we haven't found it
@@ -26,7 +26,7 @@ function QlessResource:data(...)
   return data
 end
 
-function QlessResource:get(...)
+function QlessResource:get()
   local res = redis.call('hmget', QlessResource.ns .. self.rid, 'rid', 'max')
 
   -- Return nil if we haven't found it
@@ -38,7 +38,7 @@ function QlessResource:get(...)
 end
 
 function QlessResource:set(now, max)
-  local max = assert(tonumber(max), 'Set(): Arg "max" not a number: ' .. tostring(max))
+  max = assert(tonumber(max), 'Set(): Arg "max" not a number: ' .. tostring(max))
 
   local current_max = self:get()
   if current_max == nil then
@@ -67,7 +67,7 @@ function QlessResource:set(now, max)
       local new_jid = jids[i]
       local score = jids[i + 1]
 
-      -- we know there is capacity to get this released resource, need to check all resources in case waiting on multiple
+      -- there is capacity to get this released resource, need to check all resources in case waiting on multiple
       if Qless.job(new_jid):acquire_resources(now) then
         local data = Qless.job(new_jid):data()
         local queue = Qless.queue(data['queue'])
@@ -223,7 +223,7 @@ function QlessResource.pending_counts(now)
   local rids = redis.call('smembers', 'ql:resources')
   table.sort(rids)
   local response = {}
-  for index, rid in ipairs(rids) do
+  for _, rid in ipairs(rids) do
     local rname = QlessResource.ns .. rid .. '-pending'
     local count = redis.call('zcard', rname)
     if count > 0 then
@@ -248,7 +248,7 @@ function QlessResource.locks_counts(now)
   local rids = redis.call('smembers', 'ql:resources')
   table.sort(rids)
   local response = {}
-  for index, rid in ipairs(rids) do
+  for _, rid in ipairs(rids) do
     local rname = QlessResource.ns .. rid .. '-locks'
     local count = redis.call('scard', rname)
     if count > 0 then

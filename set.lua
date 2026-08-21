@@ -1,3 +1,4 @@
+-- luacheck: ignore 241
 local Set = {}
 
 function Set.new(t)

@@ -22,6 +22,7 @@ format:
 
 check:
 	stylua --check .
+	luacheck .
 
 .venv/bin/activate: requirements.txt
 	python3 -m venv .venv

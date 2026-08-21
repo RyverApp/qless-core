@@ -7,7 +7,7 @@ class TestTag(TestQless):
     '''Test our tagging functionality'''
     #
     # QlessAPI.tag = function(now, command, ...)
-    #     return cjson.encode(Qless.tag(now, command, unpack(arg)))
+    #     return cjson.encode(Qless.tag(now, command, ...))
     # end
     def test_malformed(self):
         '''Enumerate all the ways it could be malformed'''

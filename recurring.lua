@@ -44,12 +44,14 @@ end
 --      - queue
 --      - backlog
 function QlessRecurringJob:update(now, ...)
-  local options = {}
   -- Make sure that the job exists
   if redis.call('exists', 'ql:r:' .. self.jid) ~= 0 then
-    for i = 1, #arg, 2 do
-      local key = arg[i]
-      local value = arg[i + 1]
+    local arg_count = select('#', ...)
+    if arg_count % 2 == 1 then
+      error('Odd number of additional args')
+    end
+    for i = 1, arg_count, 2 do
+      local key, value = select(i, ...)
       assert(value, 'No value provided for ' .. tostring(key))
       if key == 'priority' or key == 'interval' or key == 'retries' then
         value = assert(tonumber(value), 'Recur(): Arg "' .. key .. '" must be a number: ' .. tostring(value))
@@ -96,14 +98,15 @@ function QlessRecurringJob:tag(...)
     -- Decode the json blob, convert to dictionary
     tags = cjson.decode(tags)
     local _tags = {}
-    for i, v in ipairs(tags) do
+    for _, v in ipairs(tags) do
       _tags[v] = true
     end
 
     -- Otherwise, add the job to the sorted set with that tags
-    for i = 1, #arg do
-      if _tags[arg[i]] == nil or _tags[arg[i]] == false then
-        table.insert(tags, arg[i])
+    for i = 1, select('#', ...) do
+      local tag = select(i, ...)
+      if not _tags[tag] then
+        table.insert(tags, tag)
       end
     end
 
@@ -125,16 +128,16 @@ function QlessRecurringJob:untag(...)
     tags = cjson.decode(tags)
     local _tags = {}
     -- Make a hash
-    for i, v in ipairs(tags) do
+    for _, v in ipairs(tags) do
       _tags[v] = true
     end
     -- Delete these from the hash
-    for i = 1, #arg do
-      _tags[arg[i]] = nil
+    for i = 1, select('#', ...) do
+      _tags[select(i, ...)] = nil
     end
     -- Back into a list
     local results = {}
-    for i, tag in ipairs(tags) do
+    for _, tag in ipairs(tags) do
       if _tags[tag] then
         table.insert(results, tag)
       end
