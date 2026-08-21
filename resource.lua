@@ -55,6 +55,7 @@ function QlessResource:set(now, max)
   local max_change = max - confirm_limit
   local keyPending = self:prefix('pending')
 
+  redis.call('sadd', 'ql:resources', self.rid)
   redis.call('hmset', QlessResource.ns .. self.rid, 'rid', self.rid, 'max', max);
 
   if max_change > 0 then
@@ -86,6 +87,7 @@ function QlessResource:unset(now)
   local locks = redis.call('smembers', self:prefix('locks'))
 
   local deleted = redis.call('del', QlessResource.ns .. self.rid, self:prefix('locks'), self:prefix('pending'))
+  redis.call('srem', 'ql:resources', self.rid)
 
   for _, jid in ipairs(pending) do
     Qless.job(jid):set_failed(now, 'system:fatal', 'Resource ' .. self.rid .. ' no longer exists', 'none', true, true)
@@ -113,6 +115,9 @@ function QlessResource:acquire(now, priority, jid)
   if max == nil then
     error({code=1, msg='Acquire(): resource ' .. self.rid .. ' does not exist'})
   end
+
+  -- backfill 'ql:resources'
+  redis.call('sadd', 'ql:resources', self.rid)
 
   if type(jid) ~= 'string' then
     error({code=2, msg='Acquire(): invalid jid; expected string, got \'' .. type(jid) .. '\''})
@@ -221,13 +226,16 @@ end
 --      }
 --  ]
 function QlessResource.pending_counts(now)
-  local search = QlessResource.ns..'*-pending'
-  local reply = redis.call('keys', search)
+  local rids = redis.call('smembers', 'ql:resources')
+  table.sort(rids)
   local response = {}
-  for index, rname in ipairs(reply) do
+  for index, rid in ipairs(rids) do
+    local rname = QlessResource.ns .. rid .. '-pending'
     local count = redis.call('zcard', rname)
-    local resStat = {name = rname, count = count}
-    table.insert(response,resStat)
+    if count > 0 then
+      local resStat = {name = rname, count = count}
+      table.insert(response,resStat)
+    end
   end
   return response
 end
@@ -243,13 +251,16 @@ end
 --      }
 --  ]
 function QlessResource.locks_counts(now)
-  local search = QlessResource.ns..'*-locks'
-  local reply = redis.call('keys', search)
+  local rids = redis.call('smembers', 'ql:resources')
+  table.sort(rids)
   local response = {}
-  for index, rname in ipairs(reply) do
+  for index, rid in ipairs(rids) do
+    local rname = QlessResource.ns .. rid .. '-locks'
     local count = redis.call('scard', rname)
-    local resStat = {name = rname, count = count}
-    table.insert(response,resStat)
+    if count > 0 then
+      local resStat = {name = rname, count = count}
+      table.insert(response,resStat)
+    end
   end
   return response
 end
