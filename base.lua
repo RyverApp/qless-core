@@ -371,7 +371,7 @@ function Qless.cancel(now, ...)
     end
   end
 
-  local cancelled_jids = {}
+  local canceled_jids = {}
 
   -- If we've made it this far, then we are good to go. We can now just
   -- remove any trace of all these jobs, as they form a dependent clique
@@ -382,7 +382,7 @@ function Qless.cancel(now, ...)
       unpack(redis.call('hmget', QlessJob.ns .. jid, 'state', 'queue', 'failure', 'worker'))
 
     if state ~= false and state ~= 'complete' then
-      table.insert(cancelled_jids, jid)
+      table.insert(canceled_jids, jid)
 
       -- Send a message out on the appropriate channels
       local encoded = cjson.encode({
@@ -453,5 +453,5 @@ function Qless.cancel(now, ...)
     end
   end
 
-  return cancelled_jids
+  return canceled_jids
 end

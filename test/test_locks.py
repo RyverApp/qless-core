@@ -19,7 +19,7 @@ class TestLocks(TestQless):
         self.lua('config.set', 0, 'grace-period', 0)
 
     def test_move(self):
-        """Moving ajob should expire any existing locks"""
+        """Moving a job should expire any existing locks"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 1, 'queue', 'worker', 10)
         self.lua('heartbeat', 2, 'jid', 'worker', {})
@@ -86,7 +86,7 @@ class TestLocks(TestQless):
         """Only popped jobs can be heartbeated"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.assertRaisesRegex(redis.ResponseError, r'waiting', self.lua, 'heartbeat', 1, 'jid', 'worker', {})
-        # Pop is and it should work
+        # Pop it and it should work
         self.lua('pop', 2, 'queue', 'worker', 10)
         self.lua('heartbeat', 3, 'jid', 'worker', {})
 

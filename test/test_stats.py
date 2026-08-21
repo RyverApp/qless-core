@@ -69,7 +69,7 @@ class TestStats(TestQless):
         self.assertEqual(stats['failures'], 1)
 
     def test_failed_cancel(self):
-        """If we fail a job, and then cancel it, stats reflects 0 failed job"""
+        """If we fail a job, and then cancel it, stats reflects 0 failed jobs"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 0, 'queue', 'worker', 1)
         self.lua('fail', 0, 'jid', 'worker', 'group', 'message', {})

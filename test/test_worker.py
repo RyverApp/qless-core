@@ -61,7 +61,7 @@ class TestWorker(TestQless):
         self.lua('pop', expires, 'queue', 'another', 10)
         self.assertEqual(self.lua('workers', expires, 'worker'), {'jobs': {}, 'stalled': {}})
 
-    def test_cancelled(self):
+    def test_canceled(self):
         """Canceling a job removes it from the worker's stats"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 1, 'queue', 'worker', 10)
@@ -81,7 +81,7 @@ class TestWorker(TestQless):
         self.assertEqual(self.lua('workers', 4), [{'name': 'worker', 'jobs': 0, 'stalled': 0}])
 
     def test_complete(self):
-        """When a job completes, it should be remove from the worker's jobs"""
+        """When a job completes, it should be removed from the worker's jobs"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 1, 'queue', 'worker', 10)
         self.assertEqual(self.lua('workers', 2, 'worker'), {'jobs': ['jid'], 'stalled': {}})

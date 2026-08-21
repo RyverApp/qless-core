@@ -477,7 +477,7 @@ class TestPut(TestQless):
     def test_move_update(self):
         """When moving, ensure data's only changed when overridden"""
         for key, value, update in [('priority', 1, 2), ('tags', ['foo'], ['bar']), ('retries', 2, 3)]:
-            # First, when not overriding the value, it should stay the sam3
+            # First, when not overriding the value, it should stay the same
             # even after moving
             self.lua('put', 0, 'worker', 'queue', key, 'klass', {}, 0, key, value)
             self.lua('put', 0, 'worker', 'other', key, 'klass', {}, 0)
@@ -670,7 +670,7 @@ class TestPeek(TestQless):
 
     def test_priority(self):
         """Peeking honors job priorities"""
-        # We'll inserts some jobs with different priorities
+        # We'll insert some jobs with different priorities
         for jid in range(-10, 10):
             self.lua('put', 0, 'worker', 'queue', jid, 'klass', {}, 0, 'priority', jid)
 
@@ -795,7 +795,7 @@ class TestPop(TestQless):
 
     def test_priority(self):
         """Popping should honor priority"""
-        # We'll inserts some jobs with different priorities
+        # We'll insert some jobs with different priorities
         for jid in range(-10, 10):
             self.lua('put', 0, 'worker', 'queue', jid, 'klass', {}, 0, 'priority', jid)
 
@@ -831,7 +831,7 @@ class TestPop(TestQless):
 
     def test_reduce_max_concurrency(self):
         """We can reduce max_concurrency at any time"""
-        # We'll put and pop a bunch of jobs, then restruct concurrency and
+        # We'll put and pop a bunch of jobs, then restrict concurrency and
         # validate that jobs can't be popped until we dip below that level
         for jid in range(100):
             self.lua('put', jid, 'worker', 'queue', jid, 'klass', {}, 0)

@@ -48,8 +48,8 @@ class TestRequeue(TestQless):
         self.lua('requeue', 1, 'worker', 'queue-2', 'jid', 'klass', {}, 0)
         self.assertEqual(self.lua('get', 0, 'jid')['queue'], 'queue-2')
 
-    def test_requeue_cancelled_job(self):
-        """Requeueing a cancelled (or non-existent) job fails"""
+    def test_requeue_canceled_job(self):
+        """Requeueing a canceled (or non-existent) job fails"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('cancel', 1, 'jid')
         self.assertRaisesRegex(
@@ -198,7 +198,7 @@ class TestComplete(TestQless):
         )
 
     def test_advance(self):
-        """Can complete and advance a job in one fell swooop"""
+        """Can complete and advance a job in one fell swoop"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('pop', 1, 'queue', 'worker', 10)
         self.lua('complete', 2, 'jid', 'worker', 'queue', {}, 'next', 'foo')
@@ -354,7 +354,7 @@ class TestCancel(TestQless):
         self.lua('cancel', 3, 'jid')
         self.assertEqual(self.lua('get', 4, 'jid'), None)
 
-    def test_returns_cancelled_jids(self):
+    def test_returns_canceled_jids(self):
         self.lua('put', 0, 'worker', 'queue', 'jid-1', 'klass', {}, 0, 'retries', 0)
         self.lua('put', 0, 'worker', 'queue', 'jid-2', 'klass', {}, 0, 'retries', 0)
         self.lua('pop', 1, 'queue', 'worker', 10)

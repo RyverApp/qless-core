@@ -1,4 +1,4 @@
-"""Test the queue functionality"""
+"""Test the resource functionality"""
 
 from common import TestQless
 
@@ -233,7 +233,7 @@ class TestResources(TestQless):
         self.assertEqual(self.lua('queues', 0, 'queue'), expected)
         self.assertEqual(self.lua('queues', 0), [expected])
 
-        # descease to 0, has no impact on current jobs, but pending jobs don't get started on complete.
+        # decrease to 0, has no impact on current jobs, but pending jobs don't get started on complete.
         self.lua('resource.set', 0, 'r-2', 0)
 
         self.assertEqual(self.lua('queues', 0, 'queue'), expected)
