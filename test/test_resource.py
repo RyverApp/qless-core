@@ -30,13 +30,13 @@ class TestResources(TestQless):
     def test_set(self):
         res = self.lua('resource.set', 0, 'test', 5)
 
-        self.assertEquals(res, 'test')
+        self.assertEqual(res, 'test')
 
     def test_get(self):
         self.lua('resource.set', 0, 'test', 5)
         res = self.lua('resource.get', 0, 'test')
 
-        self.assertEquals(res, 5)
+        self.assertEqual(res, 5)
 
     def test_does_not_exist(self):
         res = self.lua('resource.exists', 0, 'test')
@@ -80,12 +80,12 @@ class TestResources(TestQless):
     def test_lock_count(self):
         self.lua('resource.set', 0, 'test', 5)
         locks = self.lua('resource.lock_count', 0, 'test')
-        self.assertEquals(locks, 0)
+        self.assertEqual(locks, 0)
 
     def test_pending_count(self):
         self.lua('resource.set', 0, 'test', 5)
         locks = self.lua('resource.pending_count', 0, 'test')
-        self.assertEquals(locks, 0)
+        self.assertEqual(locks, 0)
 
     def test_does_add_lock_and_pending(self):
         self.lua('resource.set', 0, 'r-1', 1)
