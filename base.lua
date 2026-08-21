@@ -2,24 +2,24 @@
 -- Forward declarations to make everything happy
 -------------------------------------------------------------------------------
 local Qless = {
-  ns = 'ql:'
+  ns = 'ql:',
 }
 
 -- Queue forward delcaration
 local QlessQueue = {
-  ns = Qless.ns .. 'q:'
+  ns = Qless.ns .. 'q:',
 }
 QlessQueue.__index = QlessQueue
 
 -- Worker forward declaration
 local QlessWorker = {
-  ns = Qless.ns .. 'w:'
+  ns = Qless.ns .. 'w:',
 }
 QlessWorker.__index = QlessWorker
 
 -- Job forward declaration
 local QlessJob = {
-  ns = Qless.ns .. 'j:'
+  ns = Qless.ns .. 'j:',
 }
 QlessJob.__index = QlessJob
 
@@ -29,9 +29,9 @@ QlessRecurringJob.__index = QlessRecurringJob
 
 -- Resource forward declaration
 local QlessResource = {
-  ns = Qless.ns .. 'rs:'
+  ns = Qless.ns .. 'rs:',
 }
-QlessResource.__index = QlessResource;
+QlessResource.__index = QlessResource
 
 -- Config forward declaration
 Qless.config = {}
@@ -41,6 +41,16 @@ local function extend_table(target, other)
   for i, v in ipairs(other) do
     table.insert(target, v)
   end
+end
+
+-- Set multiple hash fields, specified as a table of field/value pairs
+local function hmset(key, fields)
+  local args = { key }
+  for field, value in pairs(fields) do
+    table.insert(args, field)
+    table.insert(args, value)
+  end
+  return redis.call('hmset', unpack(args))
 end
 
 -- This is essentially the same as redis' publish, but it prefixes the channel
@@ -105,16 +115,14 @@ end
 --  }
 --
 function Qless.failed(group, start, limit)
-  start = assert(tonumber(start or 0),
-    'Failed(): Arg "start" is not a number: ' .. (start or 'nil'))
-  limit = assert(tonumber(limit or 25),
-    'Failed(): Arg "limit" is not a number: ' .. (limit or 'nil'))
+  start = assert(tonumber(start or 0), 'Failed(): Arg "start" is not a number: ' .. (start or 'nil'))
+  limit = assert(tonumber(limit or 25), 'Failed(): Arg "limit" is not a number: ' .. (limit or 'nil'))
 
   if group then
     -- If a group was provided, then we should do paginated lookup
     return {
       total = redis.call('llen', 'ql:f:' .. group),
-      jobs  = redis.call('lrange', 'ql:f:' .. group, start, start + limit - 1)
+      jobs = redis.call('lrange', 'ql:f:' .. group, start, start + limit - 1),
     }
   else
     -- Otherwise, we should just list all the known failure groups we have
@@ -143,18 +151,13 @@ end
 function Qless.jobs(now, state, ...)
   assert(state, 'Jobs(): Arg "state" missing')
   if state == 'complete' then
-    local offset = assert(tonumber(arg[1] or 0),
-      'Jobs(): Arg "offset" not a number: ' .. tostring(arg[1]))
-    local count  = assert(tonumber(arg[2] or 25),
-      'Jobs(): Arg "count" not a number: ' .. tostring(arg[2]))
-    return redis.call('zrevrange', 'ql:completed', offset,
-      offset + count - 1)
+    local offset = assert(tonumber(arg[1] or 0), 'Jobs(): Arg "offset" not a number: ' .. tostring(arg[1]))
+    local count = assert(tonumber(arg[2] or 25), 'Jobs(): Arg "count" not a number: ' .. tostring(arg[2]))
+    return redis.call('zrevrange', 'ql:completed', offset, offset + count - 1)
   else
-    local name  = assert(arg[1], 'Jobs(): Arg "queue" missing')
-    local offset = assert(tonumber(arg[2] or 0),
-      'Jobs(): Arg "offset" not a number: ' .. tostring(arg[2]))
-    local count  = assert(tonumber(arg[3] or 25),
-      'Jobs(): Arg "count" not a number: ' .. tostring(arg[3]))
+    local name = assert(arg[1], 'Jobs(): Arg "queue" missing')
+    local offset = assert(tonumber(arg[2] or 0), 'Jobs(): Arg "offset" not a number: ' .. tostring(arg[2]))
+    local count = assert(tonumber(arg[3] or 25), 'Jobs(): Arg "count" not a number: ' .. tostring(arg[3]))
 
     local queue = Qless.queue(name)
     if state == 'running' then
@@ -218,7 +221,7 @@ function Qless.track(now, command, jid)
   else
     local response = {
       jobs = {},
-      expired = {}
+      expired = {},
     }
     local jids = redis.call('zrange', 'ql:tracked', 0, -1)
     for index, jid in ipairs(jids) do
@@ -257,21 +260,22 @@ end
 -- If 'top' is supplied, it returns the most commonly-used tags
 -- in a paginated fashion.
 function Qless.tag(now, command, ...)
-  assert(command,
-    'Tag(): Arg "command" must be "add", "remove", "get" or "top"')
+  assert(command, 'Tag(): Arg "command" must be "add", "remove", "get" or "top"')
 
   if command == 'add' then
-    local jid  = assert(arg[1], 'Tag(): Arg "jid" missing')
+    local jid = assert(arg[1], 'Tag(): Arg "jid" missing')
     local tags = redis.call('hget', QlessJob.ns .. jid, 'tags')
     -- If the job has been canceled / deleted, then return false
     if tags then
       -- Decode the json blob, convert to dictionary
       tags = cjson.decode(tags)
       local _tags = {}
-      for i,v in ipairs(tags) do _tags[v] = true end
+      for i, v in ipairs(tags) do
+        _tags[v] = true
+      end
 
       -- Otherwise, add the job to the sorted set with that tags
-      for i=2,#arg do
+      for i = 2, #arg do
         local tag = arg[i]
         if _tags[tag] == nil or _tags[tag] == false then
           _tags[tag] = true
@@ -287,17 +291,19 @@ function Qless.tag(now, command, ...)
       error('Tag(): Job ' .. jid .. ' does not exist')
     end
   elseif command == 'remove' then
-    local jid  = assert(arg[1], 'Tag(): Arg "jid" missing')
+    local jid = assert(arg[1], 'Tag(): Arg "jid" missing')
     local tags = redis.call('hget', QlessJob.ns .. jid, 'tags')
     -- If the job has been canceled / deleted, then return false
     if tags then
       -- Decode the json blob, convert to dictionary
       tags = cjson.decode(tags)
       local _tags = {}
-      for i,v in ipairs(tags) do _tags[v] = true end
+      for i, v in ipairs(tags) do
+        _tags[v] = true
+      end
 
       -- Otherwise, add the job to the sorted set with that tags
-      for i=2,#arg do
+      for i = 2, #arg do
         local tag = arg[i]
         _tags[tag] = nil
         redis.call('zrem', 'ql:t:' .. tag, jid)
@@ -305,7 +311,11 @@ function Qless.tag(now, command, ...)
       end
 
       local results = {}
-      for i,tag in ipairs(tags) do if _tags[tag] then table.insert(results, tag) end end
+      for i, tag in ipairs(tags) do
+        if _tags[tag] then
+          table.insert(results, tag)
+        end
+      end
 
       redis.call('hset', QlessJob.ns .. jid, 'tags', cjson.encode(results))
       return results
@@ -313,18 +323,16 @@ function Qless.tag(now, command, ...)
       error('Tag(): Job ' .. jid .. ' does not exist')
     end
   elseif command == 'get' then
-    local tag    = assert(arg[1], 'Tag(): Arg "tag" missing')
-    local offset = assert(tonumber(arg[2] or 0),
-      'Tag(): Arg "offset" not a number: ' .. tostring(arg[2]))
-    local count  = assert(tonumber(arg[3] or 25),
-      'Tag(): Arg "count" not a number: ' .. tostring(arg[3]))
+    local tag = assert(arg[1], 'Tag(): Arg "tag" missing')
+    local offset = assert(tonumber(arg[2] or 0), 'Tag(): Arg "offset" not a number: ' .. tostring(arg[2]))
+    local count = assert(tonumber(arg[3] or 25), 'Tag(): Arg "count" not a number: ' .. tostring(arg[3]))
     return {
       total = redis.call('zcard', 'ql:t:' .. tag),
-      jobs  = redis.call('zrange', 'ql:t:' .. tag, offset, offset + count - 1)
+      jobs = redis.call('zrange', 'ql:t:' .. tag, offset, offset + count - 1),
     }
   elseif command == 'top' then
-    local offset = assert(tonumber(arg[1] or 0) , 'Tag(): Arg "offset" not a number: ' .. tostring(arg[1]))
-    local count  = assert(tonumber(arg[2] or 25), 'Tag(): Arg "count" not a number: ' .. tostring(arg[2]))
+    local offset = assert(tonumber(arg[1] or 0), 'Tag(): Arg "offset" not a number: ' .. tostring(arg[1]))
+    local count = assert(tonumber(arg[2] or 25), 'Tag(): Arg "count" not a number: ' .. tostring(arg[2]))
     return redis.call('zrevrangebyscore', 'ql:tags', '+inf', 2, 'limit', offset, count)
   else
     error('Tag(): First argument must be "add", "remove" or "get"')
@@ -340,8 +348,7 @@ function Qless.cancel(now, ...)
   -- Dependents is a mapping of a job to its dependent jids
   local dependents = {}
   for _, jid in ipairs(arg) do
-    dependents[jid] = redis.call(
-      'smembers', QlessJob.ns .. jid .. '-dependents') or {}
+    dependents[jid] = redis.call('smembers', QlessJob.ns .. jid .. '-dependents') or {}
   end
 
   -- Now, we'll loop through every jid we intend to cancel, and we'll go
@@ -349,8 +356,7 @@ function Qless.cancel(now, ...)
   for i, jid in ipairs(arg) do
     for j, dep in ipairs(dependents[jid]) do
       if dependents[dep] == nil or dependents[dep] == false then
-        error('Cancel(): ' .. jid .. ' is a dependency of ' .. dep ..
-           ' but is not mentioned to be canceled')
+        error('Cancel(): ' .. jid .. ' is a dependency of ' .. dep .. ' but is not mentioned to be canceled')
       end
     end
   end
@@ -361,18 +367,18 @@ function Qless.cancel(now, ...)
   -- remove any trace of all these jobs, as they form a dependent clique
   for _, jid in ipairs(arg) do
     -- Find any stage it's associated with and remove its from that stage
-    local state, queue, failure, worker = unpack(redis.call(
-      'hmget', QlessJob.ns .. jid, 'state', 'queue', 'failure', 'worker'))
+    local state, queue, failure, worker =
+      unpack(redis.call('hmget', QlessJob.ns .. jid, 'state', 'queue', 'failure', 'worker'))
 
     if state ~= false and state ~= 'complete' then
       table.insert(cancelled_jids, jid)
 
       -- Send a message out on the appropriate channels
       local encoded = cjson.encode({
-        jid    = jid,
+        jid = jid,
         worker = worker,
-        event  = 'canceled',
-        queue  = queue
+        event = 'canceled',
+        queue = queue,
       })
       Qless.publish('log', encoded)
 
@@ -396,8 +402,7 @@ function Qless.cancel(now, ...)
 
       -- We should probably go through all our dependencies and remove
       -- ourselves from the list of dependents
-      for i, j in ipairs(redis.call(
-        'smembers', QlessJob.ns .. jid .. '-dependencies')) do
+      for i, j in ipairs(redis.call('smembers', QlessJob.ns .. jid .. '-dependencies')) do
         redis.call('srem', QlessJob.ns .. j .. '-dependents', jid)
       end
 
@@ -415,15 +420,12 @@ function Qless.cancel(now, ...)
         -- Remove one count from the failed count of the particular
         -- queue
         local bin = failure.when - (failure.when % 86400)
-        local failed = redis.call(
-          'hget', 'ql:s:stats:' .. bin .. ':' .. queue, 'failed')
-        redis.call('hset',
-          'ql:s:stats:' .. bin .. ':' .. queue, 'failed', failed - 1)
+        local failed = redis.call('hget', 'ql:s:stats:' .. bin .. ':' .. queue, 'failed')
+        redis.call('hset', 'ql:s:stats:' .. bin .. ':' .. queue, 'failed', failed - 1)
       end
 
       -- Remove it as a job that's tagged with this particular tag
-      local tags = cjson.decode(
-        redis.call('hget', QlessJob.ns .. jid, 'tags') or '{}')
+      local tags = cjson.decode(redis.call('hget', QlessJob.ns .. jid, 'tags') or '{}')
       for i, tag in ipairs(tags) do
         redis.call('zrem', 'ql:t:' .. tag, jid)
         redis.call('zincrby', 'ql:tags', -1, tag)
@@ -442,4 +444,3 @@ function Qless.cancel(now, ...)
 
   return cancelled_jids
 end
-

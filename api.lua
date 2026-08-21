@@ -8,7 +8,7 @@ local QlessAPI = {}
 -- @param value
 --
 local function tonil(value)
-  if (value == '') then return nil else return value end
+  return value ~= '' and value or nil
 end
 
 -- Return json for the job identified by the provided jid. If the job is not
@@ -113,8 +113,7 @@ QlessAPI.log = function(now, jid, message, data)
   assert(jid, "Log(): Argument 'jid' missing")
   assert(message, "Log(): Argument 'message' missing")
   if data then
-    data = assert(cjson.decode(data),
-      "Log(): Argument 'data' not cjson: " .. tostring(data))
+    data = assert(cjson.decode(data), "Log(): Argument 'data' not cjson: " .. tostring(data))
   end
 
   local job = Qless.job(jid)
@@ -265,7 +264,6 @@ QlessAPI['resource.pending'] = function(now, rid)
   end
 
   return cjson.encode(data)
-
 end
 
 QlessAPI['resource.pending_count'] = function(now, rid)
@@ -285,17 +283,17 @@ end
 -------------------------------------------------------------------------------
 
 -- None of the qless function calls accept keys
-if #KEYS > 0 then error('No Keys should be provided') end
+if #KEYS > 0 then
+  error('No Keys should be provided')
+end
 
 -- The first argument must be the function that we intend to call, and it must
 -- exist
 local command_name = assert(table.remove(ARGV, 1), 'Must provide a command')
-local command      = assert(
-  QlessAPI[command_name], 'Unknown command ' .. command_name)
+local command = assert(QlessAPI[command_name], 'Unknown command ' .. command_name)
 
 -- The second argument should be the current time from the requesting client
-local now          = tonumber(table.remove(ARGV, 1))
-local now          = assert(
-  now, 'Arg "now" missing or not a number: ' .. (now or 'nil'))
+local now = tonumber(table.remove(ARGV, 1))
+local now = assert(now, 'Arg "now" missing or not a number: ' .. (now or 'nil'))
 
 return command(now, unpack(ARGV))

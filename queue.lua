@@ -15,45 +15,50 @@ function Qless.queue(name)
         return {}
       end
       local jids = {}
-      for index, jid in ipairs(redis.call(
-        'zrevrange', queue:prefix('work'), offset, offset + count - 1)) do
+      for index, jid in ipairs(redis.call('zrevrange', queue:prefix('work'), offset, offset + count - 1)) do
         table.insert(jids, jid)
       end
       return jids
-    end, remove = function(...)
+    end,
+    remove = function(...)
       if #arg > 0 then
         return redis.call('zrem', queue:prefix('work'), unpack(arg))
       end
-    end, add = function(now, priority, jid)
+    end,
+    add = function(now, priority, jid)
       if priority ~= '+inf' then
         priority = priority - (now / 10000000000)
       end
-      return redis.call('zadd',
-        queue:prefix('work'), priority, jid)
-    end, score = function(jid)
+      return redis.call('zadd', queue:prefix('work'), priority, jid)
+    end,
+    score = function(jid)
       return redis.call('zscore', queue:prefix('work'), jid)
-    end, length = function()
+    end,
+    length = function()
       return redis.call('zcard', queue:prefix('work'))
-    end
+    end,
   }
 
   -- Access to our locks
   queue.locks = {
     expired = function(now, offset, count)
-      return redis.call('zrangebyscore',
-        queue:prefix('locks'), '-inf', now, 'LIMIT', offset, count)
-    end, peek = function(now, offset, count)
-      return redis.call('zrangebyscore', queue:prefix('locks'),
-        now, '+inf', 'LIMIT', offset, count)
-    end, add = function(expires, jid)
+      return redis.call('zrangebyscore', queue:prefix('locks'), '-inf', now, 'LIMIT', offset, count)
+    end,
+    peek = function(now, offset, count)
+      return redis.call('zrangebyscore', queue:prefix('locks'), now, '+inf', 'LIMIT', offset, count)
+    end,
+    add = function(expires, jid)
       redis.call('zadd', queue:prefix('locks'), expires, jid)
-    end, remove = function(...)
+    end,
+    remove = function(...)
       if #arg > 0 then
         return redis.call('zrem', queue:prefix('locks'), unpack(arg))
       end
-    end, running = function(now)
+    end,
+    running = function(now)
       return redis.call('zcount', queue:prefix('locks'), now, '+inf')
-    end, length = function(now)
+    end,
+    length = function(now)
       -- If a 'now' is provided, we're interested in how many are before
       -- that time
       if now then
@@ -61,76 +66,81 @@ function Qless.queue(name)
       else
         return redis.call('zcard', queue:prefix('locks'))
       end
-    end, job_time_left = function(now, jid)
+    end,
+    job_time_left = function(now, jid)
       return tonumber(redis.call('zscore', queue:prefix('locks'), jid) or 0) - now
-    end
+    end,
   }
 
   -- Access to our dependent jobs
   queue.depends = {
     peek = function(now, offset, count)
-      return redis.call('zrange',
-        queue:prefix('depends'), offset, offset + count - 1)
-    end, add = function(now, jid)
+      return redis.call('zrange', queue:prefix('depends'), offset, offset + count - 1)
+    end,
+    add = function(now, jid)
       redis.call('zadd', queue:prefix('depends'), now, jid)
-    end, remove = function(...)
+    end,
+    remove = function(...)
       if #arg > 0 then
         return redis.call('zrem', queue:prefix('depends'), unpack(arg))
       end
-    end, length = function()
+    end,
+    length = function()
       return redis.call('zcard', queue:prefix('depends'))
-    end
+    end,
   }
 
   -- Access to our scheduled jobs
   queue.scheduled = {
     peek = function(now, offset, count)
-      return redis.call('zrange',
-        queue:prefix('scheduled'), offset, offset + count - 1)
-    end, ready = function(now, offset, count)
-      return redis.call('zrangebyscore',
-        queue:prefix('scheduled'), 0, now, 'LIMIT', offset, count)
-    end, add = function(when, jid)
+      return redis.call('zrange', queue:prefix('scheduled'), offset, offset + count - 1)
+    end,
+    ready = function(now, offset, count)
+      return redis.call('zrangebyscore', queue:prefix('scheduled'), 0, now, 'LIMIT', offset, count)
+    end,
+    add = function(when, jid)
       redis.call('zadd', queue:prefix('scheduled'), when, jid)
-    end, remove = function(...)
+    end,
+    remove = function(...)
       if #arg > 0 then
         return redis.call('zrem', queue:prefix('scheduled'), unpack(arg))
       end
-    end, length = function()
+    end,
+    length = function()
       return redis.call('zcard', queue:prefix('scheduled'))
-    end
+    end,
   }
 
   -- Access to our recurring jobs
   queue.recurring = {
     peek = function(now, offset, count)
-      return redis.call('zrangebyscore', queue:prefix('recur'),
-        0, now, 'LIMIT', offset, count)
-    end, ready = function(now, offset, count)
-    end, add = function(when, jid)
+      return redis.call('zrangebyscore', queue:prefix('recur'), 0, now, 'LIMIT', offset, count)
+    end,
+    ready = function(now, offset, count) end,
+    add = function(when, jid)
       redis.call('zadd', queue:prefix('recur'), when, jid)
-    end, remove = function(...)
+    end,
+    remove = function(...)
       if #arg > 0 then
         return redis.call('zrem', queue:prefix('recur'), unpack(arg))
       end
-    end, update = function(increment, jid)
+    end,
+    update = function(increment, jid)
       redis.call('zincrby', queue:prefix('recur'), increment, jid)
-    end, score = function(jid)
+    end,
+    score = function(jid)
       return redis.call('zscore', queue:prefix('recur'), jid)
-    end, length = function()
+    end,
+    length = function()
       return redis.call('zcard', queue:prefix('recur'))
-    end
+    end,
   }
   return queue
 end
 
 -- Return the prefix for this particular queue
 function QlessQueue:prefix(group)
-  if group then
-    return QlessQueue.ns..self.name..'-'..group
-  else
-    return QlessQueue.ns..self.name
-  end
+  return QlessQueue.ns .. self.name .. (group and ('-' .. group) or '')
 end
 
 -- Stats(now, date)
@@ -166,20 +176,19 @@ end
 -- the day resolution from there on out. The `histogram` key is a list of
 -- those values.
 function QlessQueue:stats(now, date)
-  date = assert(tonumber(date),
-    'Stats(): Arg "date" missing or not a number: '.. (date or 'nil'))
+  date = assert(tonumber(date), 'Stats(): Arg "date" missing or not a number: ' .. (date or 'nil'))
 
   -- The bin is midnight of the provided day
   -- 24 * 60 * 60 = 86400
   local bin = date - (date % 86400)
 
   -- This a table of all the keys we want to use in order to produce a histogram
-  local histokeys = {
-    's0','s1','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','s12','s13','s14','s15','s16','s17','s18','s19','s20','s21','s22','s23','s24','s25','s26','s27','s28','s29','s30','s31','s32','s33','s34','s35','s36','s37','s38','s39','s40','s41','s42','s43','s44','s45','s46','s47','s48','s49','s50','s51','s52','s53','s54','s55','s56','s57','s58','s59',
-    'm1','m2','m3','m4','m5','m6','m7','m8','m9','m10','m11','m12','m13','m14','m15','m16','m17','m18','m19','m20','m21','m22','m23','m24','m25','m26','m27','m28','m29','m30','m31','m32','m33','m34','m35','m36','m37','m38','m39','m40','m41','m42','m43','m44','m45','m46','m47','m48','m49','m50','m51','m52','m53','m54','m55','m56','m57','m58','m59',
-    'h1','h2','h3','h4','h5','h6','h7','h8','h9','h10','h11','h12','h13','h14','h15','h16','h17','h18','h19','h20','h21','h22','h23',
-    'd1','d2','d3','d4','d5','d6'
-  }
+  local histokeys = {}
+  for _, unit in ipairs({ { 's', 0, 59 }, { 'm', 1, 59 }, { 'h', 1, 23 }, { 'd', 1, 6 } }) do
+    for i = unit[2], unit[3] do
+      table.insert(histokeys, unit[1] .. i)
+    end
+  end
 
   local mkstats = function(name, bin, queue)
     -- The results we'll be sending back
@@ -189,11 +198,11 @@ function QlessQueue:stats(now, date)
     local count, mean, vk = unpack(redis.call('hmget', key, 'total', 'mean', 'vk'))
 
     count = tonumber(count) or 0
-    mean  = tonumber(mean) or 0
-    vk    = tonumber(vk)
+    mean = tonumber(mean) or 0
+    vk = tonumber(vk)
 
-    results.count     = count or 0
-    results.mean      = mean  or 0
+    results.count = count or 0
+    results.mean = mean or 0
     results.histogram = {}
 
     if not count then
@@ -207,19 +216,20 @@ function QlessQueue:stats(now, date)
     end
 
     local histogram = redis.call('hmget', key, unpack(histokeys))
-    for i=1,#histokeys do
+    for i = 1, #histokeys do
       table.insert(results.histogram, tonumber(histogram[i]) or 0)
     end
     return results
   end
 
-  local retries, failed, failures = unpack(redis.call('hmget', 'ql:s:stats:' .. bin .. ':' .. self.name, 'retries', 'failed', 'failures'))
+  local retries, failed, failures =
+    unpack(redis.call('hmget', 'ql:s:stats:' .. bin .. ':' .. self.name, 'retries', 'failed', 'failures'))
   return {
-    retries  = tonumber(retries  or 0),
-    failed   = tonumber(failed   or 0),
+    retries = tonumber(retries or 0),
+    failed = tonumber(failed or 0),
     failures = tonumber(failures or 0),
-    wait     = mkstats('wait', bin, self.name),
-    run      = mkstats('run' , bin, self.name)
+    wait = mkstats('wait', bin, self.name),
+    run = mkstats('run', bin, self.name),
   }
 end
 
@@ -228,8 +238,7 @@ end
 -- Examine the next jobs that would be popped from the queue without actually
 -- popping them.
 function QlessQueue:peek(now, count)
-  count = assert(tonumber(count),
-    'Peek(): Arg "count" missing or not a number: ' .. tostring(count))
+  count = assert(tonumber(count), 'Peek(): Arg "count" missing or not a number: ' .. tostring(count))
 
   -- These are the ids that we're going to return. We'll begin with any jobs
   -- that have lost their locks
@@ -279,13 +288,10 @@ end
 -- jobs that are ready to be processes
 function QlessQueue:pop(now, worker, count)
   assert(worker, 'Pop(): Arg "worker" missing')
-  count = assert(tonumber(count),
-    'Pop(): Arg "count" missing or not a number: ' .. tostring(count))
+  count = assert(tonumber(count), 'Pop(): Arg "count" missing or not a number: ' .. tostring(count))
 
   -- We should find the heartbeat interval for this queue heartbeat
-  local expires = now + tonumber(
-    Qless.config.get(self.name .. '-heartbeat') or
-    Qless.config.get('heartbeat', 60))
+  local expires = now + tonumber(Qless.config.get(self.name .. '-heartbeat') or Qless.config.get('heartbeat', 60))
 
   -- If this queue is paused, then return no jobs
   if self:paused() then
@@ -296,8 +302,7 @@ function QlessQueue:pop(now, worker, count)
   redis.call('zadd', 'ql:workers', now, worker)
 
   -- Check our max concurrency, and limit the count
-  local max_concurrency = tonumber(
-    Qless.config.get(self.name .. '-max-concurrency', 0))
+  local max_concurrency = tonumber(Qless.config.get(self.name .. '-max-concurrency', 0))
 
   if max_concurrency > 0 then
     -- Allow at most max_concurrency - #running
@@ -330,24 +335,22 @@ function QlessQueue:pop(now, worker, count)
   for index, jid in ipairs(jids) do
     local job = Qless.job(jid)
     state = unpack(job:data('state'))
-    job:history(now, 'popped', {worker = worker})
+    job:history(now, 'popped', { worker = worker })
 
     -- Update the wait time statistics
-    local time = tonumber(
-      redis.call('hget', QlessJob.ns .. jid, 'time') or now)
+    local time = tonumber(redis.call('hget', QlessJob.ns .. jid, 'time') or now)
     local waiting = now - time
     self:stat(now, 'wait', waiting)
-    redis.call('hset', QlessJob.ns .. jid,
-      'time', string.format("%.20f", now))
+    redis.call('hset', QlessJob.ns .. jid, 'time', string.format('%.20f', now))
 
     -- Add this job to the list of jobs handled by this worker
     redis.call('zadd', 'ql:w:' .. worker .. ':jobs', expires, jid)
 
     -- Update the jobs data, and add its locks, and return the job
     job:update({
-      worker  = worker,
+      worker = worker,
       expires = expires,
-      state   = 'running'
+      state = 'running',
     })
 
     self.locks.add(expires, jid)
@@ -372,20 +375,19 @@ function QlessQueue:stat(now, stat, val)
   local key = 'ql:s:' .. stat .. ':' .. bin .. ':' .. self.name
 
   -- Get the current data
-  local count, mean, vk = unpack(
-    redis.call('hmget', key, 'total', 'mean', 'vk'))
+  local count, mean, vk = unpack(redis.call('hmget', key, 'total', 'mean', 'vk'))
 
   -- If there isn't any data there presently, then we must initialize it
   count = count or 0
   if count == 0 then
-    mean  = val
-    vk    = 0
+    mean = val
+    vk = 0
     count = 1
   else
     count = count + 1
     local oldmean = mean
-    mean  = mean + (val - mean) / count
-    vk    = vk + (val - mean) * (val - oldmean)
+    mean = mean + (val - mean) / count
+    vk = vk + (val - mean) * (val - oldmean)
   end
 
   -- Now, update the histogram
@@ -415,11 +417,10 @@ end
 -- Insert a job into the queue with the given priority, tags, delay, klass and
 -- data.
 function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
-  assert(jid  , 'Put(): Arg "jid" missing')
+  assert(jid, 'Put(): Arg "jid" missing')
   assert(klass, 'Put(): Arg "klass" missing')
   assert(cjson.decode(data), 'Put(): Arg "data" missing or not JSON: ' .. tostring(data))
-  delay = assert(tonumber(delay),
-    'Put(): Arg "delay" not a number: ' .. tostring(delay))
+  delay = assert(tonumber(delay), 'Put(): Arg "delay" not a number: ' .. tostring(delay))
 
   -- Read in all the optional parameters. All of these must come in pairs, so
   -- if we have an odd number of extra args, raise an error
@@ -427,19 +428,34 @@ function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
     error('Odd number of additional args: ' .. tostring(arg))
   end
   local options = {}
-  for i = 1, #arg, 2 do options[arg[i]] = arg[i + 1] end
+  for i = 1, #arg, 2 do
+    options[arg[i]] = arg[i + 1]
+  end
 
   -- Let's see what the old priority and tags were
   local job = Qless.job(jid)
-  local priority, tags, oldqueue, state, failure, retries, oldworker, interval, next_run, old_resources =
-    unpack(redis.call('hmget', QlessJob.ns .. jid, 'priority', 'tags',
-      'queue', 'state', 'failure', 'retries', 'worker', 'throttle_interval', 'throttle_next_run', 'resources'))
+  local priority, tags, oldqueue, state, failure, retries, oldworker, interval, next_run, old_resources = unpack(
+    redis.call(
+      'hmget',
+      QlessJob.ns .. jid,
+      'priority',
+      'tags',
+      'queue',
+      'state',
+      'failure',
+      'retries',
+      'worker',
+      'throttle_interval',
+      'throttle_next_run',
+      'resources'
+    )
+  )
 
   next_run = next_run or now
 
   -- true if empty or anything other than false
-  local replace = assert(tonumber(options['replace'] or 1) ,
-    'Put(): Arg "replace" not a number: ' .. tostring(options['replace']))
+  local replace =
+    assert(tonumber(options['replace'] or 1), 'Put(): Arg "replace" not a number: ' .. tostring(options['replace']))
 
   if replace == 0 and state == 'running' then
     local time_left = self.locks.job_time_left(now, jid)
@@ -454,20 +470,26 @@ function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
   end
 
   -- Sanity check on optional args
-  retries  = assert(tonumber(options['retries']  or retries or 5) ,
-    'Put(): Arg "retries" not a number: ' .. tostring(options['retries']))
-  tags     = assert(cjson.decode(options['tags'] or tags or '[]' ),
-    'Put(): Arg "tags" not JSON'          .. tostring(options['tags']))
-  priority = assert(tonumber(options['priority'] or priority or 0),
-    'Put(): Arg "priority" not a number'  .. tostring(options['priority']))
-  local depends = assert(cjson.decode(options['depends'] or '[]') ,
-    'Put(): Arg "depends" not JSON: '     .. tostring(options['depends']))
+  retries = assert(
+    tonumber(options['retries'] or retries or 5),
+    'Put(): Arg "retries" not a number: ' .. tostring(options['retries'])
+  )
+  tags =
+    assert(cjson.decode(options['tags'] or tags or '[]'), 'Put(): Arg "tags" not JSON' .. tostring(options['tags']))
+  priority = assert(
+    tonumber(options['priority'] or priority or 0),
+    'Put(): Arg "priority" not a number' .. tostring(options['priority'])
+  )
+  local depends =
+    assert(cjson.decode(options['depends'] or '[]'), 'Put(): Arg "depends" not JSON: ' .. tostring(options['depends']))
 
-  local resources = assert(cjson.decode(options['resources'] or '[]'),
-    'Put(): Arg "resources" not JSON array: '     .. tostring(options['resources']))
+  local resources = assert(
+    cjson.decode(options['resources'] or '[]'),
+    'Put(): Arg "resources" not JSON array: ' .. tostring(options['resources'])
+  )
   assert(#resources == 0 or QlessResource.all_exist(resources), 'Put(): invalid resources requested')
 
-    -- if there were previously acquired resources, verify consistency
+  -- if there were previously acquired resources, verify consistency
   if old_resources then
     old_resources = Set.new(cjson.decode(old_resources))
     local removed_resources = Set.diff(old_resources, Set.new(resources))
@@ -476,8 +498,10 @@ function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
     end
   end
 
-  local interval = assert(tonumber(options['interval'] or interval or 0),
-    'Put(): Arg "interval" not a number: ' .. tostring(options['interval']))
+  local interval = assert(
+    tonumber(options['interval'] or interval or 0),
+    'Put(): Arg "interval" not a number: ' .. tostring(options['interval'])
+  )
 
   if interval > 0 then
     local minimum_delay = next_run - now
@@ -496,29 +520,33 @@ function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
   if #depends > 0 then
     -- This makes it easier to check if it's in the new list
     local new = {}
-    for _, d in ipairs(depends) do new[d] = 1 end
+    for _, d in ipairs(depends) do
+      new[d] = 1
+    end
 
     -- Now find what's in the original, but not the new
-    local original = redis.call(
-      'smembers', QlessJob.ns .. jid .. '-dependencies')
+    local original = redis.call('smembers', QlessJob.ns .. jid .. '-dependencies')
     for _, dep in pairs(original) do
       if new[dep] == nil or new[dep] == false then
         -- Remove k as a dependency
-        redis.call('srem', QlessJob.ns .. dep .. '-dependents'  , jid)
+        redis.call('srem', QlessJob.ns .. dep .. '-dependents', jid)
         redis.call('srem', QlessJob.ns .. jid .. '-dependencies', dep)
       end
     end
   end
 
   -- Send out a log message
-  Qless.publish('log', cjson.encode({
-    jid   = jid,
-    event = 'put',
-    queue = self.name
-  }))
+  Qless.publish(
+    'log',
+    cjson.encode({
+      jid = jid,
+      event = 'put',
+      queue = self.name,
+    })
+  )
 
   -- Update the history to include this new change
-  job:history(now, 'put', {q = self.name})
+  job:history(now, 'put', { q = self.name })
 
   -- If this item was previously in another queue, then we should remove it from there
   if oldqueue then
@@ -538,9 +566,9 @@ function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
     if oldworker ~= worker then
       -- We need to inform whatever worker had that job
       local encoded = cjson.encode({
-        jid    = jid,
-        event  = 'lock_lost',
-        worker = oldworker
+        jid = jid,
+        event = 'lock_lost',
+        worker = oldworker,
       })
       Qless.publish('w:' .. oldworker, encoded)
       Qless.publish('log', encoded)
@@ -572,34 +600,35 @@ function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
     local bin = failure.when - (failure.when % 86400)
     -- We also need to decrement the stats about the queue on
     -- the day that this failure actually happened.
-    redis.call('hincrby', 'ql:s:stats:' .. bin .. ':' .. self.name, 'failed'  , -1)
+    redis.call('hincrby', 'ql:s:stats:' .. bin .. ':' .. self.name, 'failed', -1)
   end
 
   -- First, let's save its data
-  redis.call('hmset', QlessJob.ns .. jid,
-    'jid'      , jid,
-    'klass'    , klass,
-    'data'     , data,
-    'priority' , priority,
-    'tags'     , cjson.encode(tags),
-    'resources', cjson.encode(resources),
-    'state'    , ((delay > 0) and 'scheduled') or 'waiting',
-    'worker'   , '',
-    'expires'  , 0,
-    'queue'    , self.name,
-    'retries'  , retries,
-    'remaining', retries,
-    'time'     , string.format("%.20f", now),
-    'throttle_interval', interval,
-    'throttle_next_run', next_run,
-    'result_data', '{}')
+  hmset(QlessJob.ns .. jid, {
+    jid = jid,
+    klass = klass,
+    data = data,
+    priority = priority,
+    tags = cjson.encode(tags),
+    resources = cjson.encode(resources),
+    state = ((delay > 0) and 'scheduled') or 'waiting',
+    worker = '',
+    expires = 0,
+    queue = self.name,
+    retries = retries,
+    remaining = retries,
+    time = string.format('%.20f', now),
+    throttle_interval = interval,
+    throttle_next_run = next_run,
+    result_data = '{}',
+  })
 
   -- These are the jids we legitimately have to wait on
   for i, j in ipairs(depends) do
     -- Make sure it's something other than 'nil' or complete.
     local state = redis.call('hget', QlessJob.ns .. j, 'state')
-    if (state and state ~= 'complete') then
-      redis.call('sadd', QlessJob.ns .. j .. '-dependents'  , jid)
+    if state and state ~= 'complete' then
+      redis.call('sadd', QlessJob.ns .. j .. '-dependents', jid)
       redis.call('sadd', QlessJob.ns .. jid .. '-dependencies', j)
     end
   end
@@ -612,9 +641,7 @@ function QlessQueue:put(now, worker, jid, klass, data, delay, ...)
       -- We've already put it in 'depends'. Now, we must just save the data
       -- for when it's scheduled
       self.depends.add(now, jid)
-      redis.call('hmset', QlessJob.ns .. jid,
-        'state', 'depends',
-        'scheduled', now + delay)
+      redis.call('hmset', QlessJob.ns .. jid, 'state', 'depends', 'scheduled', now + delay)
     else
       self.scheduled.add(now + delay, jid)
     end
@@ -648,8 +675,7 @@ end
 -- Move `count` jobs out of the failed state and into this queue
 function QlessQueue:unfail(now, group, count)
   assert(group, 'Unfail(): Arg "group" missing')
-  count = assert(tonumber(count or 25),
-    'Unfail(): Arg "count" not a number: ' .. tostring(count))
+  count = assert(tonumber(count or 25), 'Unfail(): Arg "count" not a number: ' .. tostring(count))
 
   -- Get up to that many jobs, and we'll put them in the appropriate queue
   local jids = redis.call('lrange', 'ql:f:' .. group, -count, -1)
@@ -659,13 +685,14 @@ function QlessQueue:unfail(now, group, count)
   for index, jid in ipairs(jids) do
     local job = Qless.job(jid)
     local data = job:data()
-    job:history(now, 'put', {q = self.name})
-    redis.call('hmset', QlessJob.ns .. data.jid,
-      'state'    , 'waiting',
-      'worker'   , '',
-      'expires'  , 0,
-      'queue'    , self.name,
-      'remaining', data.retries or 5)
+    job:history(now, 'put', { q = self.name })
+    hmset(QlessJob.ns .. data.jid, {
+      state = 'waiting',
+      worker = '',
+      expires = 0,
+      queue = self.name,
+      remaining = data.retries or 5,
+    })
 
     if #data['resources'] then
       if job:acquire_resources(now) then
@@ -678,7 +705,7 @@ function QlessQueue:unfail(now, group, count)
 
   -- Remove these jobs from the failed state
   redis.call('ltrim', 'ql:f:' .. group, 0, -count - 1)
-  if (redis.call('llen', 'ql:f:' .. group) == 0) then
+  if redis.call('llen', 'ql:f:' .. group) == 0 then
     redis.call('srem', 'ql:failures', group)
   end
 
@@ -687,18 +714,16 @@ end
 
 -- Recur a job of type klass in this queue
 function QlessQueue:recur(now, jid, klass, data, spec, ...)
-  assert(jid  , 'RecurringJob On(): Arg "jid" missing')
+  assert(jid, 'RecurringJob On(): Arg "jid" missing')
   assert(klass, 'RecurringJob On(): Arg "klass" missing')
-  assert(spec , 'RecurringJob On(): Arg "spec" missing')
+  assert(spec, 'RecurringJob On(): Arg "spec" missing')
   assert(cjson.decode(data), 'RecurringJob On(): Arg "data" missing or not JSON: ' .. tostring(data))
 
   -- At some point in the future, we may have different types of recurring
   -- jobs, but for the time being, we only have 'interval'-type jobs
   if spec == 'interval' then
-    local interval = assert(tonumber(arg[1]),
-      'Recur(): Arg "interval" not a number: ' .. tostring(arg[1]))
-    local offset   = assert(tonumber(arg[2]),
-      'Recur(): Arg "offset" not a number: '   .. tostring(arg[2]))
+    local interval = assert(tonumber(arg[1]), 'Recur(): Arg "interval" not a number: ' .. tostring(arg[1]))
+    local offset = assert(tonumber(arg[2]), 'Recur(): Arg "offset" not a number: ' .. tostring(arg[2]))
     if interval <= 0 then
       error('Recur(): Arg "interval" must be greater than 0')
     end
@@ -711,21 +736,23 @@ function QlessQueue:recur(now, jid, klass, data, spec, ...)
 
     -- Read in all the optional parameters
     local options = {}
-    for i = 3, #arg, 2 do options[arg[i]] = arg[i + 1] end
-    options.tags = assert(cjson.decode(options.tags or '{}'),
-      'Recur(): Arg "tags" must be JSON string array: ' .. tostring(
-        options.tags))
-    options.priority = assert(tonumber(options.priority or 0),
-      'Recur(): Arg "priority" not a number: ' .. tostring(
-        options.priority))
-    options.retries = assert(tonumber(options.retries  or 0),
-      'Recur(): Arg "retries" not a number: ' .. tostring(
-        options.retries))
-    options.backlog = assert(tonumber(options.backlog  or 0),
-      'Recur(): Arg "backlog" not a number: ' .. tostring(
-        options.backlog))
-    options.resources = assert(cjson.decode(options['resources'] or '[]'),
-      'Recur(): Arg "resources" not JSON array: '     .. tostring(options['resources']))
+    for i = 3, #arg, 2 do
+      options[arg[i]] = arg[i + 1]
+    end
+    options.tags = assert(
+      cjson.decode(options.tags or '{}'),
+      'Recur(): Arg "tags" must be JSON string array: ' .. tostring(options.tags)
+    )
+    options.priority =
+      assert(tonumber(options.priority or 0), 'Recur(): Arg "priority" not a number: ' .. tostring(options.priority))
+    options.retries =
+      assert(tonumber(options.retries or 0), 'Recur(): Arg "retries" not a number: ' .. tostring(options.retries))
+    options.backlog =
+      assert(tonumber(options.backlog or 0), 'Recur(): Arg "backlog" not a number: ' .. tostring(options.backlog))
+    options.resources = assert(
+      cjson.decode(options['resources'] or '[]'),
+      'Recur(): Arg "resources" not JSON array: ' .. tostring(options['resources'])
+    )
 
     local count, old_queue = unpack(redis.call('hmget', 'ql:r:' .. jid, 'count', 'queue'))
     count = count or 0
@@ -737,21 +764,22 @@ function QlessQueue:recur(now, jid, klass, data, spec, ...)
     end
 
     -- Do some insertions
-    redis.call('hmset', 'ql:r:' .. jid,
-      'jid'      , jid,
-      'klass'    , klass,
-      'data'     , data,
-      'priority' , options.priority,
-      'tags'     , cjson.encode(options.tags or {}),
-      'state'    , 'recur',
-      'queue'    , self.name,
-      'type'     , 'interval',
+    hmset('ql:r:' .. jid, {
+      jid = jid,
+      klass = klass,
+      data = data,
+      priority = options.priority,
+      tags = cjson.encode(options.tags or {}),
+      state = 'recur',
+      queue = self.name,
+      type = 'interval',
       -- How many jobs we've spawned from this
-      'count'    , count,
-      'interval' , interval,
-      'retries'  , options.retries,
-      'backlog'  , options.backlog,
-      'resources', cjson.encode(options.resources))
+      count = count,
+      interval = interval,
+      retries = options.retries,
+      backlog = options.backlog,
+      resources = cjson.encode(options.resources),
+    })
     -- Now, we should schedule the next run of the job
     self.recurring.add(now + offset, jid)
 
@@ -770,7 +798,7 @@ end
 
 -- Return the length of the queue
 function QlessQueue:length()
-  return  self.locks.length() + self.work.length() + self.scheduled.length()
+  return self.locks.length() + self.work.length() + self.scheduled.length()
 end
 
 -------------------------------------------------------------------------------
@@ -788,8 +816,19 @@ function QlessQueue:check_recurring(now, count)
     -- it by its interval. While this time is less than now,
     -- we need to keep putting jobs on the queue
     local klass, data, priority, tags, retries, interval, backlog, resources = unpack(
-      redis.call('hmget', 'ql:r:' .. jid, 'klass', 'data', 'priority',
-        'tags', 'retries', 'interval', 'backlog', 'resources'))
+      redis.call(
+        'hmget',
+        'ql:r:' .. jid,
+        'klass',
+        'data',
+        'priority',
+        'tags',
+        'retries',
+        'interval',
+        'backlog',
+        'resources'
+      )
+    )
     local _tags = cjson.decode(tags)
     local resources = cjson.decode(resources or '[]')
     local score = math.floor(tonumber(self.recurring.score(jid)))
@@ -803,9 +842,7 @@ function QlessQueue:check_recurring(now, count)
       local num = ((now - score) / interval)
       if num > backlog then
         -- Update the score
-        score = score + (
-          math.ceil(num - backlog) * interval
-        )
+        score = score + (math.ceil(num - backlog) * interval)
       end
     end
 
@@ -825,25 +862,26 @@ function QlessQueue:check_recurring(now, count)
       end
 
       -- First, let's save its data
-      redis.call('hmset', QlessJob.ns .. child_jid,
-        'jid'              , child_jid,
-        'klass'            , klass,
-        'data'             , data,
-        'priority'         , priority,
-        'tags'             , tags,
-        'state'            , 'waiting',
-        'worker'           , '',
-        'expires'          , 0,
-        'queue'            , self.name,
-        'retries'          , retries,
-        'remaining'        , retries,
-        'resources'        , cjson.encode(resources),
-        'throttle_interval', 0,
-        'time'             , string.format("%.20f", score),
-        'spawned_from_jid' , jid)
+      hmset(QlessJob.ns .. child_jid, {
+        jid = child_jid,
+        klass = klass,
+        data = data,
+        priority = priority,
+        tags = tags,
+        state = 'waiting',
+        worker = '',
+        expires = 0,
+        queue = self.name,
+        retries = retries,
+        remaining = retries,
+        resources = cjson.encode(resources),
+        throttle_interval = 0,
+        time = string.format('%.20f', score),
+        spawned_from_jid = jid,
+      })
 
       local job = Qless.job(child_jid)
-      job:history(score, 'put', {q = self.name})
+      job:history(score, 'put', { q = self.name })
 
       -- Now, if a delay was provided, and if it's in the future,
       -- then we'll have to schedule it. Otherwise, we're just
@@ -875,8 +913,7 @@ function QlessQueue:check_scheduled(now, count)
     -- priorities of these jobs, and then we'll insert them
     -- into the work queue and then when that's complete, we'll
     -- remove them from the scheduled queue
-    local priority = tonumber(
-      redis.call('hget', QlessJob.ns .. jid, 'priority') or 0)
+    local priority = tonumber(redis.call('hget', QlessJob.ns .. jid, 'priority') or 0)
     if Qless.job(jid):acquire_resources(now) then
       self.work.add(now, priority, jid)
     end
@@ -897,8 +934,7 @@ function QlessQueue:invalidate_locks(now, count)
   for index, jid in ipairs(self.locks.expired(now, 0, count)) do
     -- Remove this job from the jobs that the worker that was running it
     -- has
-    local worker, failure = unpack(
-      redis.call('hmget', QlessJob.ns .. jid, 'worker', 'failure'))
+    local worker, failure = unpack(redis.call('hmget', QlessJob.ns .. jid, 'worker', 'failure'))
     redis.call('zrem', 'ql:w:' .. worker .. ':jobs', jid)
 
     -- We'll provide a grace period after jobs time out for them to give
@@ -907,19 +943,18 @@ function QlessQueue:invalidate_locks(now, count)
     local grace_period = tonumber(Qless.config.get('grace-period'))
 
     -- Whether or not we've already sent a coutesy message
-    local courtesy_sent = tonumber(
-      redis.call('hget', QlessJob.ns .. jid, 'grace') or 0)
+    local courtesy_sent = tonumber(redis.call('hget', QlessJob.ns .. jid, 'grace') or 0)
 
     -- If the remaining value is an odd multiple of 0.5, then we'll assume
     -- that we're just sending the message. Otherwise, it's time to
     -- actually hand out the work to another worker
     local send_message = (courtesy_sent ~= 1)
-    local invalidate   = not send_message
+    local invalidate = not send_message
 
     -- If the grace period has been disabled, then we'll do both.
     if grace_period <= 0 then
       send_message = true
-      invalidate   = true
+      invalidate = true
     end
 
     if send_message then
@@ -934,9 +969,9 @@ function QlessQueue:invalidate_locks(now, count)
       -- Send a message to let the worker know that its lost its lock on
       -- the job
       local encoded = cjson.encode({
-        jid    = jid,
-        event  = 'lock_lost',
-        worker = worker
+        jid = jid,
+        event = 'lock_lost',
+        worker = worker,
       })
       Qless.publish('w:' .. worker, encoded)
       Qless.publish('log', encoded)
@@ -946,8 +981,7 @@ function QlessQueue:invalidate_locks(now, count)
       -- number of retries for this stage for this bin. The bin is
       -- midnight of the provided day
       local bin = now - (now % 86400)
-      redis.call('hincrby',
-        'ql:s:stats:' .. bin .. ':' .. self.name, 'retries', 1)
+      redis.call('hincrby', 'ql:s:stats:' .. bin .. ':' .. self.name, 'retries', 1)
     end
 
     if invalidate then
@@ -956,8 +990,7 @@ function QlessQueue:invalidate_locks(now, count)
       redis.call('hdel', QlessJob.ns .. jid, 'grace', 0)
 
       -- See how many remaining retries the job has
-      local remaining = tonumber(redis.call(
-        'hincrby', QlessJob.ns .. jid, 'remaining', -1))
+      local remaining = tonumber(redis.call('hincrby', QlessJob.ns .. jid, 'remaining', -1))
 
       -- This is where we actually have to time out the work
       if remaining < 0 then
@@ -971,19 +1004,20 @@ function QlessQueue:invalidate_locks(now, count)
 
         local group = 'failed-retries-' .. Qless.job(jid):data()['queue']
         local job = Qless.job(jid)
-        job:history(now, 'failed', {group = group})
-        redis.call('hmset', QlessJob.ns .. jid, 'state', 'failed',
-          'worker', '',
-          'expires', '')
+        job:history(now, 'failed', { group = group })
+        redis.call('hmset', QlessJob.ns .. jid, 'state', 'failed', 'worker', '', 'expires', '')
         -- If the failure has not already been set, then set it
-        redis.call('hset', QlessJob.ns .. jid,
-        'failure', cjson.encode({
-          ['group']   = group,
-          ['message'] =
-            'Job exhausted retries in queue "' .. self.name .. '"',
-          ['when']    = now,
-          ['worker']  = unpack(job:data('worker'))
-        }))
+        redis.call(
+          'hset',
+          QlessJob.ns .. jid,
+          'failure',
+          cjson.encode({
+            ['group'] = group,
+            ['message'] = 'Job exhausted retries in queue "' .. self.name .. '"',
+            ['when'] = now,
+            ['worker'] = unpack(job:data('worker')),
+          })
+        )
 
         -- Add this type of failure to the list of failures
         redis.call('sadd', 'ql:failures', group)
@@ -993,21 +1027,21 @@ function QlessQueue:invalidate_locks(now, count)
         if redis.call('zscore', 'ql:tracked', jid) ~= false then
           Qless.publish('failed', jid)
         end
-        Qless.publish('log', cjson.encode({
-          jid     = jid,
-          event   = 'failed',
-          group   = group,
-          worker  = worker,
-          message =
-            'Job exhausted retries in queue "' .. self.name .. '"'
-        }))
+        Qless.publish(
+          'log',
+          cjson.encode({
+            jid = jid,
+            event = 'failed',
+            group = group,
+            worker = worker,
+            message = 'Job exhausted retries in queue "' .. self.name .. '"',
+          })
+        )
 
         -- Increment the count of the failed jobs
         local bin = now - (now % 86400)
-        redis.call('hincrby',
-          'ql:s:stats:' .. bin .. ':' .. self.name, 'failures', 1)
-        redis.call('hincrby',
-          'ql:s:stats:' .. bin .. ':' .. self.name, 'failed'  , 1)
+        redis.call('hincrby', 'ql:s:stats:' .. bin .. ':' .. self.name, 'failures', 1)
+        redis.call('hincrby', 'ql:s:stats:' .. bin .. ':' .. self.name, 'failed', 1)
       else
         table.insert(jids, jid)
       end
@@ -1043,14 +1077,14 @@ function QlessQueue.counts(now, name)
     -- Check for any scheduled jobs that need to be moved
     queue:check_scheduled(now, queue.scheduled.length())
     return {
-      name      = name,
-      waiting   = queue.work.length(),
-      stalled   = stalled,
-      running   = queue.locks.length() - stalled,
+      name = name,
+      waiting = queue.work.length(),
+      stalled = stalled,
+      running = queue.locks.length() - stalled,
       scheduled = queue.scheduled.length(),
-      depends   = queue.depends.length(),
+      depends = queue.depends.length(),
       recurring = queue.recurring.length(),
-      paused    = queue:paused()
+      paused = queue:paused(),
     }
   else
     local queues = redis.call('zrange', 'ql:queues', 0, -1)

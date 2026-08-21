@@ -13,9 +13,15 @@ qless.lua: qless-lib.lua api.lua
 		egrep -v '^[[:space:]]*--[^\[]' | \
 		egrep -v '^--$$' >> qless.lua
 
-.PHONY: clean test
+.PHONY: clean format check test
 clean:
 	rm -rf qless.lua qless-lib.lua
+
+format:
+	stylua .
+
+check:
+	stylua --check .
 
 .venv/bin/activate: requirements.txt
 	python3 -m venv .venv

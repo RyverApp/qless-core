@@ -37,7 +37,7 @@ function QlessWorker.counts(now, worker)
   -- last day. Seems like a 'reasonable' default
   local interval = tonumber(Qless.config.get('max-worker-age', 86400))
 
-  local workers  = redis.call('zrangebyscore', 'ql:workers', 0, now - interval)
+  local workers = redis.call('zrangebyscore', 'ql:workers', 0, now - interval)
   for index, worker in ipairs(workers) do
     redis.call('del', 'ql:w:' .. worker .. ':jobs')
   end
@@ -47,17 +47,17 @@ function QlessWorker.counts(now, worker)
 
   if worker then
     return {
-      jobs    = redis.call('zrevrangebyscore', 'ql:w:' .. worker .. ':jobs', now + 8640000, now),
-      stalled = redis.call('zrevrangebyscore', 'ql:w:' .. worker .. ':jobs', now, 0)
+      jobs = redis.call('zrevrangebyscore', 'ql:w:' .. worker .. ':jobs', now + 8640000, now),
+      stalled = redis.call('zrevrangebyscore', 'ql:w:' .. worker .. ':jobs', now, 0),
     }
   else
     local response = {}
     local workers = redis.call('zrevrange', 'ql:workers', 0, -1)
     for index, worker in ipairs(workers) do
       table.insert(response, {
-        name    = worker,
-        jobs    = redis.call('zcount', 'ql:w:' .. worker .. ':jobs', now, now + 8640000),
-        stalled = redis.call('zcount', 'ql:w:' .. worker .. ':jobs', 0, now)
+        name = worker,
+        jobs = redis.call('zcount', 'ql:w:' .. worker .. ':jobs', now, now + 8640000),
+        stalled = redis.call('zcount', 'ql:w:' .. worker .. ':jobs', 0, now),
       })
     end
     return response

@@ -9,8 +9,7 @@
 -- job is not found, it returns nil. If found, it returns an object with the
 -- appropriate properties
 function QlessResource:data(...)
-  local res = redis.call(
-    'hmget', QlessResource.ns .. self.rid, 'rid', 'max')
+  local res = redis.call('hmget', QlessResource.ns .. self.rid, 'rid', 'max')
 
   -- Return nil if we haven't found it
   if not res[1] then
@@ -18,18 +17,17 @@ function QlessResource:data(...)
   end
 
   local data = {
-    rid          = res[1],
-    max          = tonumber(res[2] or 0),
-    pending      = self:pending(),
-    locks        = self:locks(),
+    rid = res[1],
+    max = tonumber(res[2] or 0),
+    pending = self:pending(),
+    locks = self:locks(),
   }
 
   return data
 end
 
 function QlessResource:get(...)
-  local res = redis.call(
-    'hmget', QlessResource.ns .. self.rid, 'rid', 'max')
+  local res = redis.call('hmget', QlessResource.ns .. self.rid, 'rid', 'max')
 
   -- Return nil if we haven't found it
   if not res[1] then
@@ -47,34 +45,33 @@ function QlessResource:set(now, max)
     current_max = max
   end
 
-  local keyLocks = self:prefix('locks')
-  local current_locks = redis.pcall('scard', keyLocks)
+  local key_locks = self:prefix('locks')
+  local current_locks = redis.pcall('scard', key_locks)
   -- get the max of the current limit and the current locks
   -- this is just in case the limit was decreased immediately before and the locks have not come down to the limit yet.
-  local confirm_limit = math.max(current_max,current_locks)
+  local confirm_limit = math.max(current_max, current_locks)
   local max_change = max - confirm_limit
-  local keyPending = self:prefix('pending')
+  local key_pending = self:prefix('pending')
 
   redis.call('sadd', 'ql:resources', self.rid)
-  redis.call('hmset', QlessResource.ns .. self.rid, 'rid', self.rid, 'max', max);
+  redis.call('hmset', QlessResource.ns .. self.rid, 'rid', self.rid, 'max', max)
 
   if max_change > 0 then
-    local jids = redis.call('zrevrange', keyPending, 0, max_change - 1, 'withscores')
+    local jids = redis.call('zrevrange', key_pending, 0, max_change - 1, 'withscores')
     local jid_count = #jids
     if jid_count == 0 then
       return self.rid
     end
 
     for i = 1, jid_count, 2 do
-
-      local newJid = jids[i]
+      local new_jid = jids[i]
       local score = jids[i + 1]
 
       -- we know there is capacity to get this released resource, need to check all resources in case waiting on multiple
-      if Qless.job(newJid):acquire_resources(now) then
-        local data = Qless.job(newJid):data()
+      if Qless.job(new_jid):acquire_resources(now) then
+        local data = Qless.job(new_jid):data()
         local queue = Qless.queue(data['queue'])
-        queue.work.add(score, 0, newJid)
+        queue.work.add(score, 0, new_jid)
       end
     end
   end
@@ -102,38 +99,33 @@ function QlessResource:unset(now)
 end
 
 function QlessResource:prefix(group)
-  if group then
-    return QlessResource.ns..self.rid..'-'..group
-  end
-
-  return QlessResource.ns..self.rid
+  return QlessResource.ns .. self.rid .. (group and ('-' .. group) or '')
 end
 
 function QlessResource:acquire(now, priority, jid)
-  local keyLocks = self:prefix('locks')
+  local key_locks = self:prefix('locks')
   local max = self:get()
   if max == nil then
-    error({code=1, msg='Acquire(): resource ' .. self.rid .. ' does not exist'})
+    error({ code = 1, msg = 'Acquire(): resource ' .. self.rid .. ' does not exist' })
   end
 
   -- backfill 'ql:resources'
   redis.call('sadd', 'ql:resources', self.rid)
 
   if type(jid) ~= 'string' then
-    error({code=2, msg='Acquire(): invalid jid; expected string, got \'' .. type(jid) .. '\''})
+    error({ code = 2, msg = "Acquire(): invalid jid; expected string, got '" .. type(jid) .. "'" })
   end
-
 
   -- check if already has a lock, then just return.  This is used for when multiple resources are needed.
   if redis.call('sismember', self:prefix('locks'), jid) == 1 then
     return true
   end
 
-  local remaining = max - redis.pcall('scard', keyLocks)
+  local remaining = max - redis.pcall('scard', key_locks)
 
   if remaining > 0 then
     -- acquire a lock and release it from the pending queue
-    redis.call('sadd', keyLocks, jid)
+    redis.call('sadd', key_locks, jid)
     redis.call('zrem', self:prefix('pending'), jid)
 
     return true
@@ -152,28 +144,28 @@ end
 -- @param jid
 --
 function QlessResource:release(now, jid)
-  local keyLocks = self:prefix('locks')
-  local keyPending = self:prefix('pending')
+  local key_locks = self:prefix('locks')
+  local key_pending = self:prefix('pending')
 
-  redis.call('srem', keyLocks, jid)
-  redis.call('zrem', keyPending, jid)
+  redis.call('srem', key_locks, jid)
+  redis.call('zrem', key_pending, jid)
 
-  local jids = redis.call('zrevrange', keyPending, 0, 0, 'withscores')
+  local jids = redis.call('zrevrange', key_pending, 0, 0, 'withscores')
   if #jids == 0 then
     return false
   end
 
-  local newJid = jids[1]
+  local new_jid = jids[1]
   local score = jids[2]
 
   -- we know there is capacity to get this released resource but need to check all resources in case multiple.
-  if Qless.job(newJid):acquire_resources(now) then
-    local data = Qless.job(newJid):data()
+  if Qless.job(new_jid):acquire_resources(now) then
+    local data = Qless.job(new_jid):data()
     local queue = Qless.queue(data['queue'])
-    queue.work.add(score, 0, newJid)
+    queue.work.add(score, 0, new_jid)
   end
 
-  return newJid
+  return new_jid
 end
 
 --- Return the list of job IDs with locks for this resource
@@ -235,8 +227,8 @@ function QlessResource.pending_counts(now)
     local rname = QlessResource.ns .. rid .. '-pending'
     local count = redis.call('zcard', rname)
     if count > 0 then
-      local resStat = {name = rname, count = count}
-      table.insert(response,resStat)
+      local res_stat = { name = rname, count = count }
+      table.insert(response, res_stat)
     end
   end
   return response
@@ -260,8 +252,8 @@ function QlessResource.locks_counts(now)
     local rname = QlessResource.ns .. rid .. '-locks'
     local count = redis.call('scard', rname)
     if count > 0 then
-      local resStat = {name = rname, count = count}
-      table.insert(response,resStat)
+      local res_stat = { name = rname, count = count }
+      table.insert(response, res_stat)
     end
   end
   return response
