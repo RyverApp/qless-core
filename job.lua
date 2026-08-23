@@ -7,7 +7,7 @@
 -- This gets all the data associated with the job with the provided id. If the
 -- job is not found, it returns nil. If found, it returns an object with the
 -- appropriate properties
-function QlessJob:data(...)
+function QlessJob:data()
   local job = redis.call(
     'hmget',
     QlessJob.ns .. self.jid,
@@ -39,7 +39,7 @@ function QlessJob:data(...)
   table.sort(dependents)
   table.sort(dependencies)
 
-  local data = {
+  return {
     jid = job[1],
     klass = job[2],
     state = job[3],
@@ -61,20 +61,6 @@ function QlessJob:data(...)
     dependencies = dependencies,
     spawned_from_jid = job[13],
   }
-
-  local arg_count = select('#', ...)
-  if arg_count > 0 then
-    -- This section could probably be optimized, but I wanted the interface
-    -- in place first
-    local response = {}
-    for i = 1, arg_count do
-      local key = select(i, ...)
-      table.insert(response, data[key])
-    end
-    return response
-  else
-    return data
-  end
 end
 
 -- Complete a job and optionally put it in another queue, either scheduled or

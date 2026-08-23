@@ -994,7 +994,7 @@ function QlessQueue:invalidate_locks(now, count)
         self.locks.remove(jid)
         self.scheduled.remove(jid)
 
-        local group = 'failed-retries-' .. Qless.job(jid):data()['queue']
+        local group = 'failed-retries-' .. self.name
         local job = Qless.job(jid)
         job:history(now, 'failed', { group = group })
         redis.call('hmset', QlessJob.ns .. jid, 'state', 'failed', 'worker', '', 'expires', '')
