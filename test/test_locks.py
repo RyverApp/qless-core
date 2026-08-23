@@ -157,6 +157,15 @@ class TestRetries(TestQless):
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.assertEqual(self.lua('get', 0, 'jid')['state'], 'waiting')
 
+    def test_failed_retries_worker(self):
+        """Retries exhausted via timeout correctly attribute the worker"""
+        self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0, 'retries', 0)
+        self.lua('pop', 0, 'queue', 'worker', 10)
+        self.lua('pop', 0, 'queue', 'worker', 10)
+        job = self.lua('get', 0, 'jid')
+        self.assertEqual(job['state'], 'failed')
+        self.assertEqual(job['failure']['worker'], 'worker')
+
     def test_reset_complete(self):
         """Completing a job resets its retries counter"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0, 'retries', 5)
@@ -329,7 +338,7 @@ class TestRetry(TestQless):
                     'group': 'failed-retries-queue',
                     'message': 'Job exhausted retries in queue "queue"',
                     'when': 0,
-                    'worker': '',
+                    'worker': 'worker',
                 },
                 'history': [
                     {'q': 'queue', 'what': 'put', 'when': 0},

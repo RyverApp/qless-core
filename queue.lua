@@ -1011,7 +1011,7 @@ function QlessQueue:invalidate_locks(now, count)
             ['group'] = group,
             ['message'] = 'Job exhausted retries in queue "' .. self.name .. '"',
             ['when'] = now,
-            ['worker'] = unpack(job:data('worker')),
+            ['worker'] = worker,
           })
         )
 

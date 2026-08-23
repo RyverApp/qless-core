@@ -520,31 +520,18 @@ function QlessJob:retry(now, queue, worker, delay, group, message)
 
     redis.call('hmset', QlessJob.ns .. self.jid, 'state', 'failed', 'worker', '', 'expires', '')
     -- If the failure has not already been set, then set it
-    if group ~= nil and message ~= nil then
-      redis.call(
-        'hset',
-        QlessJob.ns .. self.jid,
-        'failure',
-        cjson.encode({
-          ['group'] = group,
-          ['message'] = message,
-          ['when'] = math.floor(now),
-          ['worker'] = worker,
-        })
-      )
-    else
-      redis.call(
-        'hset',
-        QlessJob.ns .. self.jid,
-        'failure',
-        cjson.encode({
-          ['group'] = group,
-          ['message'] = 'Job exhausted retries in queue "' .. oldqueue .. '"',
-          ['when'] = now,
-          ['worker'] = unpack(self:data('worker') or {}),
-        })
-      )
-    end
+    message = message or ('Job exhausted retries in queue "' .. oldqueue .. '"')
+    redis.call(
+      'hset',
+      QlessJob.ns .. self.jid,
+      'failure',
+      cjson.encode({
+        ['group'] = group,
+        ['message'] = message,
+        ['when'] = math.floor(now),
+        ['worker'] = worker,
+      })
+    )
 
     if redis.call('zscore', 'ql:tracked', self.jid) ~= false then
       Qless.publish('failed', self.jid)
