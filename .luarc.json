@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime.version": "Lua 5.1",
+  "workspace.checkThirdParty": false,
+  "diagnostics.globals": [
+    "Qless",
+    "QlessQueue",
+    "QlessWorker",
+    "QlessJob",
+    "QlessRecurringJob",
+    "QlessResource",
+    "Set",
+    "extend_table",
+    "hmset",
+    "redis",
+    "cjson",
+    "KEYS",
+    "ARGV"
+  ]
+}
