@@ -10,10 +10,11 @@ qless.lua: qless-lib.lua api.lua
 	echo "-- Current SHA: `git rev-parse HEAD`" > qless.lua
 	echo "-- This is a generated file" >> qless.lua
 	cat qless-lib.lua api.lua | \
-		egrep -v '^[[:space:]]*--[^\[]' | \
-		egrep -v '^--$$' >> qless.lua
+		grep -Ev '^[[:space:]]*--[^\[]' | \
+		grep -Ev '^--$$' >> qless.lua
 
 .PHONY: clean format check test
+
 clean:
 	rm -rf qless.lua qless-lib.lua
 
