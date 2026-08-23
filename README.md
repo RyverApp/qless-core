@@ -19,11 +19,13 @@ For ease of development, we've broken this unified file into several smaller
 submodules that are concatenated together into a `qless.lua` script. These are:
 
 - `base.lua` -- forward declarations and some uncategorized functions
+- `set.lua` -- a small ordered-set helper class
 - `config.lua` -- all configuration interactions
 - `job.lua` -- the regular job class
 - `queue.lua` -- the queue class
 - `recurring.lua` -- the recurring job class
 - `worker.lua` -- manage available workers
+- `resource.lua` -- the resource class
 - `api.lua` -- exposing the interfaces that the clients invoke, it's a very
 	thin wrapper around these classes
 
@@ -98,13 +100,13 @@ that piece of work. That lock may be renewed periodically so long as it's
 before the provided 'heartbeat' timestamp. Likewise, it may be completed.
 
 If a worker attempts to heartbeat a job, it may optionally provide an updated
-JSON blob to describe the job. If the job has been given to another worker,
-the heartbeat should return `false` and the worker should yield.
+JSON blob to describe the job.
 
-When a node attempts to heartbeat, the Lua script should check to see if the
+When a node attempts to heartbeat, the Lua script checks to see if the
 node attempting to renew the lock is the same node that currently owns the
-lock. If so, then the lock's expiration should be pushed back accordingly,
-and the updated expiration returned. If not, an exception is raised.
+lock. If so, then the lock's expiration is pushed back accordingly,
+and the updated expiration returned. If not, an exception is raised and the
+worker should yield.
 
 Stats
 -----
@@ -171,8 +173,13 @@ Configuration Options
 The configuration should go in the key `ql:config`, and here are some of the
 configuration options that `qless` is meant to support:
 
+1. `application` ('qless') --
+	The name under which log messages are published
 1. `heartbeat` (60) --
 	The default heartbeat in seconds for queues
+1. `grace-period` (10) --
+	How many seconds after a lock expires before the job is actually
+	invalidated and handed to another worker
 1. `stats-history` (30) --
 	The number of days to store summary stats
 1. `histogram-history` (7) --
@@ -211,10 +218,10 @@ job is stored in `ql:j:<jid>-dependents`. For example, `ql:j:<jid>`:
 	# a hex value of a uuid
 	'jid'         : 'deadbeef...',
 
-	# This is a 'type' identifier. Clients may choose to ignore it,
+	# This is a 'klass' identifier. Clients may choose to ignore it,
 	# or use it as a language-specific identifier for determining
 	# what code to run. For instance, it might be 'foo.bar.FooJob'
-	'type'        : '...',
+	'klass'       : '...',
 
 	# This is the priority of the job -- lower means more priority.
 	# The default is 0
@@ -244,24 +251,40 @@ job is stored in `ql:j:<jid>-dependents`. For example, `ql:j:<jid>`:
 	# The number of retries remaining
 	'remaining'   : 3,
 
+	# The jids of resources this job must hold a lock on to run
+	'resources'   : [...],
+
+	# The jid of the job that spawned this job via retry/requeue, if any
+	'spawned_from_jid': 'deadbeef...',
+
+	# A JSON blob of arbitrary data returned by a completed job
+	'result_data' : '{}',
+
+	# Minimum number of seconds between successive runs against the same
+	# throttled resource
+	'throttle_interval': 0,
+
 	# The jids that depend on this job's completion
 	'dependents'  : [...],
 	# The jids that this job is dependent upon
 	'dependencies': [...],
-
-	# A list of all the things that have happened to a job. Each entry has
-	# the keys 'what' and 'when', but it may also have arbitrary keys
-	# associated with it.
-	'history'   : [
-		{
-			'what'  : 'Popped',
-			'when'  : 1352075209,
-			...
-		}, {
-			...
-		}
-	]
 }
+```
+
+A list of all the things that have happened to a job, kept separately in
+the list key `ql:j:<jid>-history`. Each entry has the keys 'what' and 'when',
+but it may also have arbitrary keys associated with it:
+
+```
+[
+	{
+		'what'  : 'popped',
+		'when'  : 1352075209,
+		...
+	}, {
+		...
+	}
+]
 ```
 
 Queues
