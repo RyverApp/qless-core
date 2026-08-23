@@ -169,3 +169,17 @@ class TestUnfailed(TestQless):
         self.lua('unfail', 0, 'queue', 'group', 100)
         for jid in jids:
             self.assertEqual(self.lua('get', 0, jid)['state'], 'waiting')
+
+    def test_unfail_with_resource(self):
+        """Unfailing a job re-acquires its resources before requeueing"""
+        self.lua('resource.set', 0, 'r-1', 1)
+        self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0, 'resources', ['r-1'])
+        self.lua('pop', 0, 'queue', 'worker', 10)
+        self.lua('fail', 0, 'jid', 'worker', 'group', 'message')
+
+        self.assertEqual(self.lua('resource.locks', 0, 'r-1'), {})
+
+        self.lua('unfail', 0, 'queue', 'group', 100)
+
+        self.assertEqual(self.lua('get', 0, 'jid')['state'], 'waiting')
+        self.assertEqual(self.lua('resource.locks', 0, 'r-1'), ['jid'])

@@ -689,11 +689,7 @@ function QlessQueue:unfail(now, group, count)
       remaining = data.retries or 5,
     })
 
-    if #data['resources'] then
-      if job:acquire_resources(now) then
-        self.work.add(now, data.priority, data.jid)
-      end
-    else
+    if job:acquire_resources(now) then
       self.work.add(now, data.priority, data.jid)
     end
   end
