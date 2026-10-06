@@ -285,6 +285,7 @@ function QlessJob:complete(now, worker, queue, data, ...)
       end
       redis.call('del', QlessJob.ns .. jid)
       redis.call('del', QlessJob.ns .. jid .. '-history')
+      redis.call('zrem', 'ql:tracked', jid)
     end
     -- And now remove those from the queued-for-cleanup queue
     redis.call('zremrangebyscore', 'ql:completed', 0, now - history_time)
@@ -299,6 +300,7 @@ function QlessJob:complete(now, worker, queue, data, ...)
       end
       redis.call('del', QlessJob.ns .. jid)
       redis.call('del', QlessJob.ns .. jid .. '-history')
+      redis.call('zrem', 'ql:tracked', jid)
     end
     redis.call('zremrangebyrank', 'ql:completed', 0, (-1 - count))
 
