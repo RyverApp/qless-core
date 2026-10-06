@@ -111,7 +111,7 @@ class TestWorker(TestQless):
         for worker in workers:
             found = [w['name'] for w in self.lua('workers', 2)]
             self.assertTrue(worker in found)
-            self.lua('worker.deregister', 2, worker)
+            self.assertEqual(self.lua('worker.deregister', 2, worker), 1)
             found = [w['name'] for w in self.lua('workers', 2)]
             self.assertFalse(worker in found)
 

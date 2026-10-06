@@ -1,6 +1,6 @@
 -- Deregisters these workers from the list of known workers
 function QlessWorker.deregister(...)
-  redis.call('zrem', 'ql:workers', ...)
+  return redis.call('zrem', 'ql:workers', ...)
 end
 
 -- Provide data about all the workers, or if a specific worker is provided,
