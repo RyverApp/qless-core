@@ -2,16 +2,17 @@ Qless Core
 ==========
 [![CI](https://github.com/RyverApp/qless-core/actions/workflows/ci.yml/badge.svg)](https://github.com/RyverApp/qless-core/actions/workflows/ci.yml)
 
-This is the set of all the Lua scripts that comprise the Qless library. We've
-begun migrating away from the system of having one Lua script per command to
-a more object-oriented approach where all code is contained in a single unified
-Lua script.
+Qless is a Redis-based job queue. This is its core: the Lua scripts that run inside
+Redis and do most of the work. To use Qless in an application, you probably want one
+of the clients instead:
 
-There are a few reasons for making this choice, but essentially it was getting
-too difficult to maintain and there was a lot of duplicated code in different
-sections. This also happens to have the added benefit of allowing you to build
-on top of the Qless core library __within your own Lua scripts__ through
-composition.
+- [go-qless](https://github.com/RyverApp/go-qless)
+- [qless-php](https://github.com/RyverApp/qless-php)
+- [qless-py](https://github.com/RyverApp/qless-py)
+
+All code is contained in a single unified, object-oriented Lua script. This also
+allows you to build on top of the Qless core library __within your own Lua
+scripts__ through composition.
 
 Building
 --------
@@ -46,13 +47,7 @@ make qless-lib.lua
 
 Testing
 -------
-Historically, tests have appeared only in the language-specific bindings of
-Qless, but that has become a tedious process. Not to mention the fact that
-it's a steep barrier to entry for writing new clients. In light of that, we
-now include tests directly in `qless-core`, written in Python. To run these,
-you will need Python 3 and Docker.
-
-To run the tests, there is a directive included in the makefile:
+The tests are written in Python. To run them, you will need Python 3 and Docker:
 
 ```bash
 make test
@@ -62,7 +57,7 @@ The tests start their own Redis container. To test against another version of
 Redis, supply an image tag in the `REDIS_VERSION` environment variable:
 
 ```bash
-make test REDIS_VERSION=7-alpine
+make test REDIS_VERSION=8-alpine
 ```
 
 If you'd prefer to use another Redis server, supply any of the `REDIS_HOST`,
@@ -73,17 +68,24 @@ If you'd prefer to use another Redis server, supply any of the `REDIS_HOST`,
 make test REDIS_HOST=localhost REDIS_DB=9
 ```
 
+To check code style, lint and spelling, you will need
+[StyLua](https://github.com/JohnnyMorganz/StyLua),
+[luacheck](https://github.com/lunarmodules/luacheck),
+[ruff](https://docs.astral.sh/ruff/) and
+[typos](https://github.com/crate-ci/typos):
+
+```bash
+make check
+```
+
 Conventions
 ===========
 
-No more `KEYS`
---------------
-When originally developing this, I wrote some functions using the `KEYS`
-portion of the Lua scripts, but eventually realized that to do so didn't make
-any sense. For just about all operations there's no way to determine a priori
-which Redis keys would be touched, and so I abandoned that idea. However, in
-many cases there were vestigial `KEYS` in use, but that has now changed. No
-more `KEYS`!
+No `KEYS`
+---------
+For just about all operations there's no way to determine a priori which Redis
+keys will be touched, so the scripts don't declare them. Pass everything as
+`ARGV`; supplying any `KEYS` is an error.
 
 Time, Time Everywhere
 ---------------------
@@ -164,9 +166,6 @@ In addition to this list, we'll keep a set of the jids that a worker currently
 has locks for at `ql:w:<worker>:jobs`. This should be sorted by the time when
 we last saw a heartbeat (or pop) for that worker from that job.
 
-__TBD__ We will likely store data about each worker. Perhaps this, too, can
-be kept by day.
-
 Job Data Deletion
 -----------------
 We should delete data about completed jobs periodically. We should prune both
@@ -181,22 +180,16 @@ Configuration Options
 The configuration should go in the key `ql:config`, and here are some of the
 configuration options that `qless` is meant to support:
 
-1. `application` ('qless') --
-	The name under which log messages are published
 1. `heartbeat` (60) --
 	The default heartbeat in seconds for queues
 1. `grace-period` (10) --
 	How many seconds after a lock expires before the job is actually
 	invalidated and handed to another worker
-1. `stats-history` (30) --
-	The number of days to store summary stats
-1. `histogram-history` (7) --
-	The number of days to store histogram data
 1. `jobs-history-count` (50k) --
 	How many jobs to keep data for after they're completed
 1. `jobs-history` (7 * 24 * 60 * 60) --
 	How many seconds to keep jobs after they're completed
-1. `heartbeat-<queue name>` --
+1. `<queue name>-heartbeat` --
 	The heartbeat interval (in seconds) for a particular queue
 1. `max-worker-age` --
     How long before workers are considered disappeared
@@ -206,6 +199,8 @@ configuration options that `qless` is meant to support:
 1. `max-job-history` --
 	The maximum number of items in a job's history. This can be used to help
 	control the size of long-running jobs' history
+
+Stats are never expired.
 
 
 Internal Redis Structure
@@ -231,7 +226,7 @@ job is stored in `ql:j:<jid>-dependents`. For example, `ql:j:<jid>`:
 	# what code to run. For instance, it might be 'foo.bar.FooJob'
 	'klass'       : '...',
 
-	# This is the priority of the job -- lower means more priority.
+	# This is the priority of the job -- higher means more priority.
 	# The default is 0
 	'priority'    : 0,
 
@@ -248,10 +243,11 @@ job is stored in `ql:j:<jid>-dependents`. For example, `ql:j:<jid>`:
 	# This is the time when it must next check in
 	'expires'     : 1352375209,
 
-	# The current state of the job: 'waiting', 'pending', 'complete'
+	# The current state of the job: 'waiting', 'running', 'stalled',
+	# 'scheduled', 'depends', 'failed' or 'complete'
 	'state'       : 'waiting',
 
-	# The queue that it's associated with. 'null' if complete
+	# The queue that it's associated with. An empty string if complete
 	'queue'       : 'example',
 
 	# The maximum number of retries this job is allowed per queue
@@ -259,10 +255,10 @@ job is stored in `ql:j:<jid>-dependents`. For example, `ql:j:<jid>`:
 	# The number of retries remaining
 	'remaining'   : 3,
 
-	# The jids of resources this job must hold a lock on to run
-	'resources'   : [...],
+	# A JSON array of the ids of resources this job must hold a lock on to run
+	'resources'   : '[...]',
 
-	# The jid of the job that spawned this job via retry/requeue, if any
+	# The jid of the recurring job that spawned this job, if any
 	'spawned_from_jid': 'deadbeef...',
 
 	# A JSON blob of arbitrary data returned by a completed job
@@ -271,11 +267,6 @@ job is stored in `ql:j:<jid>-dependents`. For example, `ql:j:<jid>`:
 	# Minimum number of seconds between successive runs against the same
 	# throttled resource
 	'throttle_interval': 0,
-
-	# The jids that depend on this job's completion
-	'dependents'  : [...],
-	# The jids that this job is dependent upon
-	'dependencies': [...],
 }
 ```
 
@@ -295,15 +286,35 @@ but it may also have arbitrary keys associated with it:
 ]
 ```
 
+Recurring Jobs
+--------------
+Each recurring job is stored in a Redis hash, `ql:r:<jid>`. The jobs it spawns
+are regular jobs with the jid `<jid>-<count>`.
+
+Resources
+---------
+A resource limits how many jobs can hold it at once. It consists of three parts:
+
+1. `ql:rs:<rid>` -- hash of the resource's `rid` and `max`, the number of jobs
+    that can hold a lock on it
+1. `ql:rs:<rid>-locks` -- set of the jids that hold a lock
+1. `ql:rs:<rid>-pending` -- sorted set (by priority) of the jids waiting for a
+    lock
+
+The set of all known resources is maintained at `ql:resources`.
+
 Queues
 ------
-A queue is a priority queue and consists of three parts:
+A queue is a priority queue and consists of five parts:
 
 1. `ql:q:<name>-scheduled` -- sorted set of all scheduled job ids
 1. `ql:q:<name>-work` -- sorted set (by priority) of all jobs waiting
 1. `ql:q:<name>-locks` -- sorted set of job locks and expirations
 1. `ql:q:<name>-depends` -- sorted set of jobs in a queue, but waiting on
     other jobs
+1. `ql:q:<name>-recur` -- sorted set of recurring jobs and when they next run
+
+The names of all paused queues are kept in the set `ql:paused_queues`.
 
 When looking for a unit of work, the client should first choose from the
 next expired lock. If none are expired, then we should next make sure that
@@ -359,14 +370,14 @@ Implementing Clients
 ====================
 There are a few nuanced aspects of implementing bindings for your particular
 language that are worth bringing up. The canonical example for bindings should
-be the [Python](https://github.com/seomoz/qless-py) and
-[Ruby](https://github.com/seomoz/qless) bindings.
+be the [Python](https://github.com/RyverApp/qless-py),
+[PHP](https://github.com/RyverApp/qless-php) and
+[Go](https://github.com/RyverApp/go-qless) bindings.
 
 Structure
 ---------
-We recommend using
-[git submodules](http://git-scm.com/book/en/Git-Tools-Submodules) to keep
-[qless-core](https://github.com/seomoz/qless-core) in your bindings.
+We recommend committing a copy of the generated `qless.lua` to your bindings. Its
+header records the last `qless-core` commit that changed the Lua sources.
 
 Testing
 -------
