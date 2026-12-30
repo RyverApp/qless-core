@@ -43,13 +43,13 @@ class TestJob(TestQless):
 
 class TestRequeue(TestQless):
     def test_requeue_existing_job(self):
-        """Requeueing an existing job is identical to `put`"""
+        """Requeuing an existing job is identical to `put`"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('requeue', 1, 'worker', 'queue-2', 'jid', 'klass', {}, 0)
         self.assertEqual(self.lua('get', 0, 'jid')['queue'], 'queue-2')
 
     def test_requeue_canceled_job(self):
-        """Requeueing a canceled (or non-existent) job fails"""
+        """Requeuing a canceled (or non-existent) job fails"""
         self.lua('put', 0, 'worker', 'queue', 'jid', 'klass', {}, 0)
         self.lua('cancel', 1, 'jid')
         self.assertRaisesRegex(

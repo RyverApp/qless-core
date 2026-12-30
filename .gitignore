@@ -1,6 +1,5 @@
 *.pyc
-*~
+.idea
 .venv
 qless-lib.lua
 qless.lua
-/.idea
