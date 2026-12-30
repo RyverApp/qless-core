@@ -92,6 +92,9 @@ function QlessResource:unset(now)
 
   for _, jid in ipairs(locks) do
     local worker = unpack(redis.call('hmget', QlessJob.ns .. jid, 'worker'))
+    if worker then
+      redis.call('zrem', 'ql:w:' .. worker .. ':jobs', jid)
+    end
     Qless.job(jid):set_failed(now, 'system:fatal', 'Resource ' .. self.rid .. ' no longer exists', worker, true, true)
   end
 
