@@ -58,11 +58,19 @@ To run the tests, there is a directive included in the makefile:
 make test
 ```
 
-If you'd prefer to use another Redis server, you can supply
-the `REDIS_URL` environment variable:
+The tests start their own Redis container. To test against another version of
+Redis, supply an image tag in the `REDIS_VERSION` environment variable:
 
 ```bash
-REDIS_URL='redis://host:port' make test
+make test REDIS_VERSION=7-alpine
+```
+
+If you'd prefer to use another Redis server, supply any of the `REDIS_HOST`,
+`REDIS_PORT` and `REDIS_DB` environment variables. They default to `localhost`,
+`6379` and `0`. The tests will flush the database:
+
+```bash
+make test REDIS_HOST=localhost REDIS_DB=9
 ```
 
 Conventions

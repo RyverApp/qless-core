@@ -63,7 +63,7 @@ check: ## Check all code.
 	$(TYPOS)
 
 .PHONY: test
-test: qless.lua deps ## Run tests. [filter=<pattern>] [REDIS_VERSION=<image tag>] [REDIS_URL=<url>]
+test: qless.lua deps ## Run tests. [filter=<pattern>] [REDIS_VERSION=<image tag>] [REDIS_HOST=<host>] [REDIS_PORT=<port>] [REDIS_DB=<number>]
 	.venv/bin/python -m unittest discover -s test -p 'test_*.py' -v $(test-filter)
 
 .PHONY: clean

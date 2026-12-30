@@ -1,6 +1,17 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -11,13 +22,14 @@ jobs:
       - uses: JohnnyMorganz/stylua-action@76fd70c03e6340ceaf673366712db9b20560b402 # v5.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          version: 2.5.2
+          version: 2.7.0
           args: --check .
 
       - name: ruff format --check
         uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
         with:
-          args: format --check .
+          version: 0.17.8
+          args: format --check --diff .
 
       - name: Install luacheck
         run: |
@@ -30,13 +42,15 @@ jobs:
       - name: ruff check
         uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
         with:
+          version: 0.17.8
           args: check .
 
-      - uses: crate-ci/typos@8a48f81b6c64dcfea44b3633223084c4be58ac5f # v1.49.0
+      - uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
 
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         redis-version: [6, 7, 8]
     steps:
@@ -44,4 +58,4 @@ jobs:
 
       - run: make test
         env:
-          REDIS_IMAGE: redis:${{ matrix.redis-version }}-alpine
+          REDIS_VERSION: ${{ matrix.redis-version }}-alpine

@@ -9,11 +9,15 @@ from testcontainers.community.redis import RedisContainer
 
 import qless
 
-_REDIS_URL = os.environ.get('REDIS_URL')
-if _REDIS_URL:
-    _CLIENT = redis.Redis.from_url(_REDIS_URL, decode_responses=True)
+if any(os.environ.get(name) for name in ('REDIS_HOST', 'REDIS_PORT', 'REDIS_DB')):
+    _CLIENT = redis.Redis(
+        host=os.environ.get('REDIS_HOST') or 'localhost',
+        port=int(os.environ.get('REDIS_PORT') or 6379),
+        db=int(os.environ.get('REDIS_DB') or 0),
+        decode_responses=True,
+    )
 else:
-    _CONTAINER = RedisContainer(os.environ.get('REDIS_IMAGE', 'redis:7-alpine'))
+    _CONTAINER = RedisContainer(f'redis:{os.environ.get("REDIS_VERSION") or "7-alpine"}')
     _CONTAINER.start()
     atexit.register(_CONTAINER.stop)
     _CLIENT = _CONTAINER.get_client(decode_responses=True)
