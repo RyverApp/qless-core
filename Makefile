@@ -1,38 +1,71 @@
-all: qless.lua qless-lib.lua
+SHELL := /bin/bash
+.SHELLFLAGS := -o pipefail -c
 
-qless-lib.lua: base.lua set.lua config.lua job.lua queue.lua recurring.lua worker.lua resource.lua
-	echo "-- Current SHA: `git rev-parse HEAD`" > qless-lib.lua
-	echo "-- This is a generated file" >> qless-lib.lua
-	cat base.lua set.lua config.lua job.lua queue.lua recurring.lua worker.lua resource.lua >> qless-lib.lua
+PYTHON ?= python3
+STYLUA ?= stylua
+LUACHECK ?= luacheck
+RUFF ?= ruff
+TYPOS ?= typos
 
-qless.lua: qless-lib.lua api.lua
-	# Cat these files out, but remove all the comments from the source
-	echo "-- Current SHA: `git rev-parse HEAD`" > qless.lua
-	echo "-- This is a generated file" >> qless.lua
-	cat qless-lib.lua api.lua | \
-		grep -Ev '^[[:space:]]*--[^\[]' | \
-		grep -Ev '^--$$' >> qless.lua
+lib-sources := base.lua set.lua config.lua job.lua queue.lua recurring.lua worker.lua resource.lua
+source-sha = `git log -1 --format=%H -- $(lib-sources) api.lua`
+test-filter := $(if $(strip $(filter)),-k '$(filter)')
 
-.PHONY: clean format check test
+.DEFAULT_GOAL := help
 
-clean:
-	rm -rf qless.lua qless-lib.lua
+# The scripts are built up over several commands, so a failure part way through would otherwise leave a truncated but up-to-date file.
+.DELETE_ON_ERROR:
 
-format:
-	stylua .
-	ruff format .
+.PHONY: help
+help: ## Print help for targets with comments.
+	@echo "Usage: make [target...] [VAR=foo VAR2=bar...]"
+	@echo ""
+	@grep -Eh '^[a-zA-Z0-9._-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
-check:
-	stylua --check .
-	ruff format --check .
-	luacheck .
-	ruff check .
-	typos
+.PHONY: deps
+deps: .venv/bin/activate ## Install dependencies.
 
 .venv/bin/activate: requirements.txt
-	python3 -m venv .venv
+	$(PYTHON) -m venv .venv
 	.venv/bin/pip install -q -r requirements.txt
-	touch .venv/bin/activate
+	touch $@
 
-test: qless.lua .venv/bin/activate
-	.venv/bin/python -m unittest discover -s test -p 'test_*.py' -v
+.PHONY: outdated
+outdated: deps ## List outdated dependencies.
+	.venv/bin/pip list --outdated --not-required --exclude pip --disable-pip-version-check
+
+.PHONY: generate
+generate: qless.lua qless-lib.lua ## Generate the combined Lua scripts.
+
+qless.lua: qless-lib.lua api.lua
+	echo "-- Current SHA: $(source-sha)" > $@
+	echo "-- This is a generated file" >> $@
+	# Strip all the comments from the source
+	cat $^ | grep -Ev '^[[:space:]]*--[^\[]' | grep -Ev '^--$$' >> $@
+
+qless-lib.lua: $(lib-sources)
+	echo "-- Current SHA: $(source-sha)" > $@
+	echo "-- This is a generated file" >> $@
+	cat $^ >> $@
+
+.PHONY: format
+format: ## Apply lint and code style fixes.
+	$(STYLUA) .
+	$(RUFF) check --fix .
+	$(RUFF) format .
+
+.PHONY: check
+check: ## Check all code.
+	$(LUACHECK) .
+	$(RUFF) check .
+	$(RUFF) format --check --diff .
+	$(STYLUA) --check .
+	$(TYPOS)
+
+.PHONY: test
+test: qless.lua deps ## Run tests. [filter=<pattern>] [REDIS_VERSION=<image tag>] [REDIS_URL=<url>]
+	.venv/bin/python -m unittest discover -s test -p 'test_*.py' -v $(test-filter)
+
+.PHONY: clean
+clean: ## Remove generated scripts.
+	rm -f qless.lua qless-lib.lua
